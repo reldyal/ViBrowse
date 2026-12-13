@@ -21,7 +21,7 @@
   </table>
   <p><strong>Browser Desktop Modern yang Ultra-Ringan (~2.45 MB), Hemat RAM, &amp; Kompatibel Setara Google Chrome</strong></p>
   <p>
-    <a href="https://browse.vibrain.id"><img src="https://img.shields.io/badge/Release-V1.2.8-2563eb?style=for-the-badge" alt="Version V1.2.8" /></a>
+    <a href="https://browse.vibrain.id"><img src="https://img.shields.io/badge/Release-V1.2.9-2563eb?style=for-the-badge" alt="Version V1.2.9" /></a>
     <img src="https://img.shields.io/badge/Built%20With-Rust%20%2B%20Tauri%20v2-f97316?style=for-the-badge" alt="Rust + Tauri v2" />
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-10b981?style=for-the-badge" alt="GPL-3.0 License" /></a>
   </p>
@@ -52,17 +52,17 @@
 
 ---
 
-## Unduh Rilis Resmi (V1.2.8)
+## Unduh Rilis Resmi (V1.2.9)
 
 Unduh langsung lewat **[GitHub Releases](https://github.com/vibrainstudioofficial/ViBrowse/releases/latest)** atau melalui **[Website Resmi](https://browse.vibrain.id/#unduh)**:
 
 | Platform | Paket | Ukuran | Tautan Unduh |
 | --- | --- | --- | --- |
-| **Windows 10 / 11 (x64)** | `ViBrowse-V1.2.8-Setup.exe` | **2.81 MB** | [GitHub Releases](https://github.com/vibrainstudioofficial/ViBrowse/releases/download/V1.2.8/ViBrowse-V1.2.8-Setup.exe) |
-| **Windows 10 / 11 (x64)** | `ViBrowse-V1.2.8-Portable.zip` | **3.36 MB** | [GitHub Releases](https://github.com/vibrainstudioofficial/ViBrowse/releases/download/V1.2.8/ViBrowse-V1.2.8-Portable.zip) |
-| **Linux Debian / Ubuntu (x64)** | `ViBrowse-V1.2.8-linux-amd64.deb` | **2.8 MB** | [GitHub Releases](https://github.com/vibrainstudioofficial/ViBrowse/releases/download/V1.2.8/ViBrowse-V1.2.8-linux-amd64.deb) |
-| **Linux Fedora / RHEL (x64)** | `ViBrowse-V1.2.8-linux-x86_64.rpm` | **3.0 MB** | [GitHub Releases](https://github.com/vibrainstudioofficial/ViBrowse/releases/download/V1.2.8/ViBrowse-V1.2.8-linux-x86_64.rpm) |
-| **Source Code (Compile Sendiri)** | `ViBrowse-V1.2.8-source.zip` | **190 KB** | [GitHub Releases](https://github.com/vibrainstudioofficial/ViBrowse/releases/download/V1.2.8/ViBrowse-V1.2.8-source.zip) |
+| **Windows 10 / 11 (x64)** | `ViBrowse-V1.2.9-Setup.exe` | **2.82 MB** | [GitHub Releases](https://github.com/vibrainstudioofficial/ViBrowse/releases/download/V1.2.9/ViBrowse-V1.2.9-Setup.exe) |
+| **Windows 10 / 11 (x64)** | `ViBrowse-V1.2.9-Portable.zip` | **3.37 MB** | [GitHub Releases](https://github.com/vibrainstudioofficial/ViBrowse/releases/download/V1.2.9/ViBrowse-V1.2.9-Portable.zip) |
+| **Linux Debian / Ubuntu (x64)** | `ViBrowse-V1.2.9-linux-amd64.deb` | **2.8 MB** | [GitHub Releases](https://github.com/vibrainstudioofficial/ViBrowse/releases/download/V1.2.9/ViBrowse-V1.2.9-linux-amd64.deb) |
+| **Linux Fedora / RHEL (x64)** | `ViBrowse-V1.2.9-linux-x86_64.rpm` | **3.0 MB** | [GitHub Releases](https://github.com/vibrainstudioofficial/ViBrowse/releases/download/V1.2.9/ViBrowse-V1.2.9-linux-x86_64.rpm) |
+| **Source Code (Compile Sendiri)** | `ViBrowse-V1.2.9-source.zip` | **199 KB** | [GitHub Releases](https://github.com/vibrainstudioofficial/ViBrowse/releases/download/V1.2.9/ViBrowse-V1.2.9-source.zip) |
 
 ---
 
@@ -70,7 +70,11 @@ Unduh langsung lewat **[GitHub Releases](https://github.com/vibrainstudioofficia
 
 Seluruh riwayat lengkap tersedia di [**CHANGELOG.md**](CHANGELOG.md):
 
-### `V1.2.8` (Terbaru)
+### `V1.2.9` (Terbaru)
+- **Fix Verifikasi Loop Shopee**: Melindungi domain Shopee/ShopeePay & CAPTCHA dari AdBlock dan JS tamper (`window.fetch`/`window.open`), menonaktifkan Edge Tracking Prevention bawaan WebView2, memperbaiki `root_domain()` untuk `.co.id`, serta memperketat deteksi overlay click-trap agar modal/slider verifikasi tidak terhapus.
+- **Fix Buffer/Cache YouTube Sering Ter-clear**: Menghapus blokir `googlevideo.com/videoplayback` (`ctier=L`/`oad=`) + fast-path bypass media & endpoint playback YouTube, memperbaiki `skipYouTubeAds` agar aman saat buffering & memulihkan `muted`/`playbackRate`, serta melindungi tab pemutar audio dari Auto Tab Sleeping.
+
+### `V1.2.8`
 - **Fix Login & Blank Screen (LinkedIn, OAuth/SSO, & SPA Modern)**: Mempertahankan `window.opener` untuk popup login/OAuth, melindungi alur autentikasi/captcha (Arkose Labs, Turnstile, reCAPTCHA, Auth0, Okta) serta request *first-party* SPA dari EasyPrivacy, dan memperbaiki header respons blokir & sinkronisasi URL `WebResourceRequested`.
 
 ### `V1.2.7`

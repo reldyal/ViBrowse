@@ -2,6 +2,20 @@
 
 Seluruh perubahan penting pada proyek **ViBrowse** dicatat di dokumen ini.
 
+## [V1.2.9] — Fix Verifikasi Loop Shopee & Fix Buffer/Cache YouTube Sering Ter-clear
+
+### Perbaikan Bug
+- **Fix Verifikasi Loop & Gagal Lanjut di Shopee**:
+  - Melindungi seluruh ekosistem Shopee & ShopeePay (`shopee.co.id`, `shopee.com`, `shopeemobile.com`, `susercontent.com`, `shopeepay.*`, `sea.com`) serta provider anti-bot/CAPTCHA (`datadome.co`, `perimeterx.net`, `challenges.cloudflare.com`, `recaptcha.net`, `hcaptcha.com`, `geetest.com`, `arkoselabs.com`) dan path `/verify` dari intersepsi AdBlock, cosmetic CSS, serta modifikasi JS.
+  - Menghapus monkey-patch `window.open` dan menonaktifkan patch `window.fetch` pada Windows (yang sudah memakai `WebResourceRequested` native) agar pengecekan keaslian fungsi native anti-bot Shopee tidak lagi gagal.
+  - Menetapkan `PreferredTrackingPreventionLevel` WebView2 ke `None` agar cookie lintas subdomain verifikasi tidak diblokir diam-diam oleh Edge Tracking Prevention, memperbaiki deteksi `root_domain()` untuk ccTLD dua tingkat (`.co.id`, `.com.my`, `.com.sg`, dll.), serta memperketat deteksi click-trap `mousedown` agar tidak menghapus lapisan modal/slider verifikasi.
+- **Fix YouTube Buffer / Cache Sering Ter-clear**:
+  - Menghapus aturan bawaan `||googlevideo.com/videoplayback*&ctier=L`, `||googlevideo.com/videoplayback*&oad=`, dan `||youtube.com/ptracking^`, menaikkan versi cache filter (`ADBLOCK_CACHE_VERSION = 2`) agar `adblock_engine.dat` lama otomatis diperbarui, serta menambahkan fast-path bypass untuk `googlevideo.com` dan endpoint penting pemutaran YouTube (`/s/player/`, `/youtubei/v1/player`, `/youtubei/v1/att/`, `/api/stats/playback`, `/api/stats/watchtime`, `/api/stats/qoe`, `/generate_204`) agar MSE `SourceBuffer` tidak lagi ter-flush saat buffering.
+  - Memperbaiki `skipYouTubeAds` agar tidak pernah melakukan seek saat video sedang buffering (`readyState < 2`) serta mengembalikan status `muted` dan `playbackRate` semula setelah iklan selesai.
+  - Melacak status audio tab (`ICoreWebView2_8::IsDocumentPlayingAudio`) sehingga Auto Tab Sleeping tidak menidurkan tab YouTube yang sedang memutar media di latar belakang.
+
+---
+
 ## [V1.2.8] — Fix Login & Blank Screen pada LinkedIn, OAuth/SSO Popup, & SPA Modern
 
 ### Perbaikan Bug

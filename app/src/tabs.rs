@@ -37,6 +37,7 @@ fn is_sleep_candidate(tab: &TabRecord, active_id: Option<&str>) -> bool {
     active_id != Some(tab.id.as_str())
         && !tab.pinned
         && !tab.is_sleeping
+        && !tab.is_playing_audio
         && tab.has_webview
         && !is_internal_url(&tab.url)
 }
@@ -335,6 +336,7 @@ fn spawn_tab_webview(
     let init_script = build_tab_init_script(
         adblock_enabled,
         popup_blocker_enabled,
+        cfg!(not(target_os = "windows")),
         state.adblock.blocked_domains_json(),
     );
 
@@ -629,10 +631,12 @@ fn update_tab_url_from_webview(app: &AppHandle, tab_id: &str, new_url: String) {
 #[cfg(target_os = "windows")]
 fn attach_windows_webview_hooks(app: &AppHandle, label: &str, tab_id: &str) {
     use webview2_com::Microsoft::Web::WebView2::Win32::{
-        ICoreWebView2_2, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL,
+        ICoreWebView2Profile3, ICoreWebView2_13, ICoreWebView2_2, ICoreWebView2_8,
+        COREWEBVIEW2_TRACKING_PREVENTION_LEVEL_NONE, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL,
     };
     use webview2_com::{
-        take_pwstr, ContainsFullScreenElementChangedEventHandler, SourceChangedEventHandler,
+        take_pwstr, ContainsFullScreenElementChangedEventHandler,
+        IsDocumentPlayingAudioChangedEventHandler, SourceChangedEventHandler,
         WebResourceRequestedEventHandler,
     };
     use windows_core::{w, Interface, BOOL, PWSTR};
@@ -648,7 +652,19 @@ fn attach_windows_webview_hooks(app: &AppHandle, label: &str, tab_id: &str) {
             return;
         };
 
-        // 0. SourceChanged -> keep navbar synced with full URL (including SPA pushState/replaceState/hash)
+        // 0a. Disable WebView2's built-in Edge Tracking Prevention so it doesn't silently block
+        // cross-subdomain verification/CAPTCHA cookies (e.g. Shopee) — ViBrowse uses adblock-rust.
+        if let Ok(wv13) = core.cast::<ICoreWebView2_13>() {
+            if let Ok(profile) = wv13.Profile() {
+                if let Ok(profile3) = profile.cast::<ICoreWebView2Profile3>() {
+                    let _ = profile3.SetPreferredTrackingPreventionLevel(
+                        COREWEBVIEW2_TRACKING_PREVENTION_LEVEL_NONE,
+                    );
+                }
+            }
+        }
+
+        // 0b. SourceChanged -> keep navbar synced with full URL (including SPA pushState/replaceState/hash)
         let mut src_token: i64 = 0;
         let src_handler = SourceChangedEventHandler::create(Box::new({
             let app = app.clone();
@@ -682,6 +698,31 @@ fn attach_windows_webview_hooks(app: &AppHandle, label: &str, tab_id: &str) {
         }));
         let _ = core.add_ContainsFullScreenElementChanged(&fs_handler, &mut fs_token);
 
+        // 1b. Track audio playback state so tabs playing YouTube/media are never auto-slept
+        if let Ok(wv8) = core.cast::<ICoreWebView2_8>() {
+            let mut audio_token: i64 = 0;
+            let audio_handler = IsDocumentPlayingAudioChangedEventHandler::create(Box::new({
+                let app = app.clone();
+                let id = id.clone();
+                move |core_opt, _| {
+                    if let (Some(core), Some(state)) = (core_opt, app.try_state::<AppState>()) {
+                        if let Ok(wv8) = core.cast::<ICoreWebView2_8>() {
+                            let mut playing = BOOL::from(false);
+                            if wv8.IsDocumentPlayingAudio(&mut playing).is_ok() {
+                                let is_playing = playing.as_bool();
+                                if let Some(tab) = state.inner.lock().unwrap().tab_mut(&id) {
+                                    tab.is_playing_audio = is_playing;
+                                    tab.last_active = Instant::now();
+                                }
+                            }
+                        }
+                    }
+                    Ok(())
+                }
+            }));
+            let _ = wv8.add_IsDocumentPlayingAudioChanged(&audio_handler, &mut audio_token);
+        }
+
         // 2. Native WebResourceRequested -> block ads before network & sniff media
         let _ = core.AddWebResourceRequestedFilter(w!("*"), COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL);
         let mut req_token: i64 = 0;
@@ -700,6 +741,13 @@ fn attach_windows_webview_hooks(app: &AppHandle, label: &str, tab_id: &str) {
                 let url_str = take_pwstr(uri);
                 if !url_str.starts_with("http://") && !url_str.starts_with("https://") {
                     return Ok(());
+                }
+                // Fast-path bypass YouTube/GoogleVideo streaming chunks with zero lock overhead
+                // so MSE video buffers never stall or flush.
+                if let Some(req_host) = extract_host(&url_str) {
+                    if req_host == "googlevideo.com" || req_host.ends_with(".googlevideo.com") {
+                        return Ok(());
+                    }
                 }
                 let mut res_ctx = webview2_com::Microsoft::Web::WebView2::Win32::COREWEBVIEW2_WEB_RESOURCE_CONTEXT::default();
                 let res_type = if args.ResourceContext(&mut res_ctx).is_ok() {
@@ -867,6 +915,7 @@ pub fn create_tab(
         is_incognito,
         is_sleeping: false,
         is_loading: !is_internal_url(&resolved_url),
+        is_playing_audio: false,
         pinned: false,
         zoom: 1.0,
         last_active: Instant::now(),
@@ -1046,6 +1095,7 @@ pub fn sleep_tab(app: &AppHandle, tab_id: &str) -> Result<(), String> {
         tab.is_sleeping = true;
         tab.has_webview = false;
         tab.is_loading = false;
+        tab.is_playing_audio = false;
         Some(tab.webview_label())
     };
 

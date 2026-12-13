@@ -47,6 +47,7 @@ pub struct TabRecord {
     pub is_incognito: bool,
     pub is_sleeping: bool,
     pub is_loading: bool,
+    pub is_playing_audio: bool,
     pub pinned: bool,
     pub zoom: f64,
     pub last_active: Instant,

@@ -192,12 +192,11 @@ const BLOCKED_URL_PATTERNS: &[&str] = &[
     "/atoptions",
     "histats.com/js",
     "/api/stats/ads",
-    "/ptracking",
     "/pagead/adview",
 ];
 
-/// Trusted auth/login/logout hosts that should never be blocked by cross-origin popup protection
-/// or subresource network blocking.
+/// Trusted auth/login/logout/verification hosts that should never be blocked by cross-origin
+/// popup protection.
 const SAFE_POPUP_HOSTS: &[&str] = &[
     "accounts.google.com",
     "accounts.youtube.com",
@@ -226,9 +225,30 @@ const SAFE_POPUP_HOSTS: &[&str] = &[
     "id.atlassian.com",
     "login.yahoo.com",
     "login.salesforce.com",
+    // Shopee & verification/CAPTCHA ecosystems
+    "shopee.co.id",
+    "shopee.com",
+    "shopee.id",
+    "shopee.sg",
+    "shopee.com.my",
+    "shopee.co.th",
+    "shopee.vn",
+    "shopee.ph",
+    "shopee.tw",
+    "shopee.com.br",
+    "shopeemobile.com",
+    "shopeepay.co.id",
+    "shopeepay.com",
+    "challenges.cloudflare.com",
+    "recaptcha.net",
+    "hcaptcha.com",
+    "geetest.com",
+    "arkoselabs.com",
+    "funcaptcha.com",
 ];
 
-/// Auth, SSO, captcha, & Google Workspace hosts whose subresources must never be broken by aggressive rules.
+/// Auth, SSO, captcha, e-commerce verification, & Google Workspace hosts whose subresources
+/// must never be broken by aggressive rules.
 const PROTECTED_AUTH_HOSTS: &[&str] = &[
     "accounts.google.com",
     "accounts.youtube.com",
@@ -267,7 +287,23 @@ const PROTECTED_AUTH_HOSTS: &[&str] = &[
     "oktacdn.com",
     "id.atlassian.com",
     "login.yahoo.com",
-    // Captcha & anti-bot verification providers (required for LinkedIn, Cloudflare, etc.)
+    // Shopee & ShopeePay verification / anti-fraud / checkout
+    "shopee.co.id",
+    "shopee.com",
+    "shopee.id",
+    "shopee.sg",
+    "shopee.com.my",
+    "shopee.co.th",
+    "shopee.vn",
+    "shopee.ph",
+    "shopee.tw",
+    "shopee.com.br",
+    "shopeemobile.com",
+    "susercontent.com",
+    "shopeepay.co.id",
+    "shopeepay.com",
+    "sea.com",
+    // Captcha & anti-bot verification providers (required for Shopee, LinkedIn, Cloudflare, etc.)
     "arkoselabs.com",
     "funcaptcha.com",
     "recaptcha.net",
@@ -276,10 +312,16 @@ const PROTECTED_AUTH_HOSTS: &[&str] = &[
     "turnstile.cloudflare.com",
     "captcha-delivery.com",
     "geetest.com",
+    "datadome.co",
+    "perimeterx.net",
+    "px-cdn.net",
     // LinkedIn core static/media CDN
     "static.licdn.com",
     "media.licdn.com",
 ];
+
+/// Increment whenever built-in filter rules change so stale `adblock_engine.dat` caches rebuild.
+const ADBLOCK_CACHE_VERSION: u32 = 2;
 
 /// Subdomain prefixes strongly indicative of auth/SSO/login endpoints.
 const AUTH_HOST_PREFIXES: &[&str] = &[
@@ -314,6 +356,7 @@ const AUTH_PATH_PATTERNS: &[&str] = &[
     "/auth/",
     "/v2/authorize",
     "/challenge",
+    "/verify",
 ];
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -331,6 +374,8 @@ struct AdblockCacheMeta {
     lists_count: usize,
     rules_count: usize,
     last_updated_unix: u64,
+    #[serde(default)]
+    cache_version: u32,
 }
 
 fn now_unix() -> u64 {
@@ -340,9 +385,20 @@ fn now_unix() -> u64 {
         .unwrap_or(0)
 }
 
-/// Extracts a simple registrable root domain (last two labels, e.g. `anichin.cafe`).
+/// Extracts a registrable root domain, handling common two-part ccTLDs (e.g. `shopee.co.id`).
 fn root_domain(host: &str) -> String {
+    const TWO_PART_TLDS: &[&str] = &[
+        "co.id", "or.id", "ac.id", "go.id", "web.id", "my.id", "com.sg", "com.my", "co.th",
+        "com.vn", "com.ph", "com.tw", "com.br", "co.uk", "org.uk", "com.au", "co.jp", "co.kr",
+        "com.hk", "com.tr", "com.mx",
+    ];
     let parts: Vec<&str> = host.split('.').filter(|p| !p.is_empty()).collect();
+    if parts.len() >= 3 {
+        let last_two = format!("{}.{}", parts[parts.len() - 2], parts[parts.len() - 1]);
+        if TWO_PART_TLDS.contains(&last_two.as_str()) {
+            return format!("{}.{}", parts[parts.len() - 3], last_two);
+        }
+    }
     if parts.len() >= 2 {
         format!("{}.{}", parts[parts.len() - 2], parts[parts.len() - 1])
     } else {
@@ -354,6 +410,46 @@ fn is_protected_auth_host(host: &str) -> bool {
     PROTECTED_AUTH_HOSTS
         .iter()
         .any(|safe| host == *safe || host.ends_with(&format!(".{}", safe)))
+}
+
+/// Returns true for YouTube video/audio streaming CDN chunks and essential playback/integrity
+/// endpoints that must NEVER be blocked (blocking these causes MSE buffer flushes & re-buffering).
+pub fn is_youtube_playback_essential(raw_url: &str, req_host: &str) -> bool {
+    if req_host == "googlevideo.com"
+        || req_host.ends_with(".googlevideo.com")
+        || req_host == "ytimg.com"
+        || req_host.ends_with(".ytimg.com")
+        || req_host == "ggpht.com"
+        || req_host.ends_with(".ggpht.com")
+    {
+        return true;
+    }
+    if req_host == "youtube.com"
+        || req_host.ends_with(".youtube.com")
+        || req_host == "youtube-nocookie.com"
+        || req_host.ends_with(".youtube-nocookie.com")
+    {
+        let lower = raw_url.to_lowercase();
+        const ESSENTIAL_PATHS: &[&str] = &[
+            "/s/player/",
+            "/youtubei/v1/player",
+            "/youtubei/v1/next",
+            "/youtubei/v1/att/",
+            "/youtubei/v1/account/",
+            "/youtubei/v1/browse",
+            "/youtubei/v1/guide",
+            "/api/stats/playback",
+            "/api/stats/watchtime",
+            "/api/stats/qoe",
+            "/generate_204",
+            "/sw.js",
+            "/heartbeat",
+        ];
+        if ESSENTIAL_PATHS.iter().any(|p| lower.contains(p)) {
+            return true;
+        }
+    }
+    false
 }
 
 /// Detects whether a URL belongs to a login, OAuth, SSO, or security checkpoint flow.
@@ -391,13 +487,10 @@ fn build_builtin_abp_rules() -> String {
         rules.push_str(domain);
         rules.push_str("^\n");
     }
-    // High-signal YouTube & streaming ad endpoints
+    // High-signal YouTube ad endpoints (never block googlevideo.com/videoplayback media chunks)
     rules.push_str("||youtube.com/api/stats/ads^\n");
     rules.push_str("||youtube.com/pagead/^\n");
-    rules.push_str("||youtube.com/ptracking^\n");
     rules.push_str("||youtube.com/get_midroll_^\n");
-    rules.push_str("||googlevideo.com/videoplayback*&oad=\n");
-    rules.push_str("||googlevideo.com/videoplayback*&ctier=L\n");
     rules
 }
 
@@ -469,7 +562,10 @@ impl AdBlocker {
         {
             if let Ok(meta) = serde_json::from_str::<AdblockCacheMeta>(&meta_str) {
                 let mut engine = Engine::default();
-                if engine.deserialize(&bytes).is_ok() && meta.rules_count > 0 {
+                if meta.cache_version == ADBLOCK_CACHE_VERSION
+                    && engine.deserialize(&bytes).is_ok()
+                    && meta.rules_count > 0
+                {
                     return (engine, meta);
                 }
             }
@@ -482,6 +578,7 @@ impl AdBlocker {
                 lists_count: 1,
                 rules_count,
                 last_updated_unix: 0,
+                cache_version: ADBLOCK_CACHE_VERSION,
             },
         )
     }
@@ -530,7 +627,7 @@ impl AdBlocker {
 
     async fn sync_filters_inner(&self) -> Result<AdblockStatusDto, String> {
         let client = reqwest::Client::builder()
-            .user_agent("ViBrowse/1.2.8 (adblock-rust)")
+            .user_agent("ViBrowse/1.2.9 (adblock-rust)")
             .timeout(Duration::from_secs(25))
             .build()
             .map_err(|e| format!("HTTP client error: {}", e))?;
@@ -569,6 +666,7 @@ impl AdBlocker {
             lists_count: loaded_count,
             rules_count,
             last_updated_unix: now_unix(),
+            cache_version: ADBLOCK_CACHE_VERSION,
         };
 
         let dat_path = cache_dir.join("adblock_engine.dat");
@@ -646,7 +744,7 @@ impl AdBlocker {
         let Some(req_host) = extract_host(raw_url) else {
             return false;
         };
-        if is_protected_auth_host(&req_host) {
+        if is_protected_auth_host(&req_host) || is_youtube_playback_essential(raw_url, &req_host) {
             return false;
         }
 
@@ -825,16 +923,31 @@ fn toggle_set_entry(lock: &RwLock<HashSet<String>>, host: &str) -> bool {
 pub fn build_tab_init_script(
     adblock_enabled: bool,
     popup_blocker_enabled: bool,
+    use_js_network_shim: bool,
     blocked_domains_json: &str,
 ) -> String {
     format!(
         r#"
 (function() {{
-  if (window.__VIBROWSE_ADBLOCK__) return;
-  window.__VIBROWSE_ADBLOCK__ = true;
+  const INIT_SYM = Symbol.for('vb.init.v2');
+  if (window[INIT_SYM]) return;
+  try {{
+    Object.defineProperty(window, INIT_SYM, {{ value: true, enumerable: false, configurable: false }});
+  }} catch (_) {{
+    window[INIT_SYM] = true;
+  }}
 
+  const HOST = (location.hostname || '').toLowerCase();
+  const IS_PROTECTED_HOST = /(^|\.)((drive|docs|sheets|slides|forms|calendar|mail|meet|accounts|myaccount)\.google\.com|shopee\.(co\.id|com|id|sg|com\.my|co\.th|vn|ph|tw|com\.br)|shopeemobile\.com|susercontent\.com|shopeepay\.(co\.id|com)|sea\.com|challenges\.cloudflare\.com|turnstile\.cloudflare\.com|recaptcha\.net|hcaptcha\.com|arkoselabs\.com|funcaptcha\.com|geetest\.com|datadome\.co|captcha-delivery\.com|perimeterx\.net|px-cdn\.net|login\.microsoftonline\.com|login\.live\.com|account\.live\.com|appleid\.apple\.com|idmsa\.apple\.com|auth0\.com|okta\.com|oktapreview\.com)$/i.test(HOST);
+  const IS_AUTH_PAGE = /\/(oauth|authorize|signin|sign-in|login|log-in|sso|saml|checkpoint|uas\/login|gsi\/|auth\/|verify|challenge)/i.test(location.pathname);
+
+  // Never tamper with JS prototypes, DOM, or click overlays on protected auth/e-commerce/CAPTCHA pages
+  if (IS_PROTECTED_HOST || IS_AUTH_PAGE) return;
+
+  const IS_YOUTUBE = /(^|\.)youtube\.com$/i.test(HOST);
   const ADBLOCK_ON = {adblock_enabled};
   const POPUP_BLOCK_ON = {popup_blocker_enabled};
+  const USE_JS_NETWORK_SHIM = {use_js_network_shim};
   const BLOCKED_DOMAINS = new Set({blocked_domains_json});
   const ORIG_WINDOW_OPEN = window.open ? window.open.bind(window) : null;
 
@@ -852,19 +965,20 @@ pub fn build_tab_init_script(
     return false;
   }}
 
-  const IS_WORKSPACE_HOST = /(^|\.)(drive|docs|sheets|slides|forms|calendar|mail|meet|accounts|myaccount)\.google\.com$/i.test(location.hostname);
-  const IS_AUTH_PAGE = /\/(oauth|authorize|signin|sign-in|login|log-in|sso|saml|checkpoint|uas\/login|gsi\/|auth\/)/i.test(location.pathname);
-
-  if (ADBLOCK_ON && !IS_WORKSPACE_HOST && !IS_AUTH_PAGE) {{
-    const origFetch = window.fetch;
-    if (origFetch) {{
-      window.fetch = function(input) {{
-        const url = typeof input === 'string' ? input : (input && input.url ? input.url : '');
-        if (url && isBlockedHost(url)) {{
-          return Promise.resolve(new Response('', {{ status: 204, statusText: 'Blocked by ViBrowse' }}));
-        }}
-        return origFetch.apply(this, arguments);
-      }};
+  if (ADBLOCK_ON) {{
+    // Only patch fetch as a fallback on platforms without native WebResourceRequested (Linux),
+    // and never on YouTube (where tampering with fetch triggers anti-adblock buffer resets).
+    if (USE_JS_NETWORK_SHIM && !IS_YOUTUBE) {{
+      const origFetch = window.fetch;
+      if (origFetch) {{
+        window.fetch = function(input) {{
+          const url = typeof input === 'string' ? input : (input && input.url ? input.url : '');
+          if (url && isBlockedHost(url)) {{
+            return Promise.resolve(new Response('', {{ status: 204, statusText: 'Blocked by ViBrowse' }}));
+          }}
+          return origFetch.apply(this, arguments);
+        }};
+      }}
     }}
 
     const injectAdblockCss = () => {{
@@ -912,27 +1026,62 @@ pub fn build_tab_init_script(
       document.addEventListener('DOMContentLoaded', injectAdblockCss, {{ once: true }});
     }}
 
-    // ---- YOUTUBE AD-STRIPPER & AUTO-SKIPPER ----
-    if (/(^|\.)youtube\.com$/i.test(location.hostname)) {{
+    // ---- YOUTUBE AD-STRIPPER & AUTO-SKIPPER (Buffer-Safe) ----
+    if (IS_YOUTUBE) {{
+      let wasAdActive = false;
+      let savedMuted = false;
+      let savedPlaybackRate = 1;
+      let lastSkippedAdSrc = '';
+
       const skipYouTubeAds = () => {{
         const player = document.querySelector('#movie_player, .html5-video-player');
-        const isAd = player && (player.classList.contains('ad-showing') || player.classList.contains('ad-interrupting'));
+        const video = player ? player.querySelector('video') : null;
+        const hasAdClass = Boolean(
+          player && (player.classList.contains('ad-showing') || player.classList.contains('ad-interrupting'))
+        );
+        const hasAdUi = Boolean(
+          player && player.querySelector(
+            '.ytp-ad-player-overlay, .ytp-ad-player-overlay-layout, .ytp-ad-preview-container, .ytp-ad-simple-ad-badge, .ytp-ad-badge, .ytp-skip-ad-button, .ytp-ad-skip-button, .ytp-ad-skip-button-modern'
+          )
+        );
+        const isAd = hasAdClass && hasAdUi;
+
         const skipBtns = document.querySelectorAll(
           '.ytp-skip-ad-button, .ytp-ad-skip-button, .ytp-ad-skip-button-modern, button.ytp-ad-skip-button-modern, .ytp-ad-overlay-close-button'
         );
         skipBtns.forEach((btn) => {{
           try {{ btn.click(); }} catch (_) {{}}
         }});
-        if (isAd) {{
-          const video = player.querySelector('video');
-          if (video) {{
-            video.muted = true;
-            if (isFinite(video.duration) && video.duration > 0 && video.currentTime < video.duration - 0.1) {{
-              try {{ video.currentTime = video.duration; }} catch (_) {{}}
-            }}
-            try {{ video.playbackRate = 16; }} catch (_) {{}}
+
+        if (isAd && video) {{
+          if (!wasAdActive) {{
+            wasAdActive = true;
+            savedMuted = video.muted;
+            savedPlaybackRate = (video.playbackRate && video.playbackRate > 0 && video.playbackRate <= 4)
+              ? video.playbackRate
+              : 1;
+            lastSkippedAdSrc = '';
           }}
+          video.muted = true;
+          // Only seek/speed-up when the ad stream is ready (readyState >= 2) and duration looks like an ad,
+          // so we never flush the main video's MediaSource buffer during buffering/transitions.
+          if (video.readyState >= 2 && isFinite(video.duration) && video.duration > 0 && video.duration <= 180) {{
+            const adKey = (video.currentSrc || '') + '|' + Math.round(video.duration);
+            if (adKey !== lastSkippedAdSrc && video.currentTime < video.duration - 0.15) {{
+              lastSkippedAdSrc = adKey;
+              try {{ video.currentTime = Math.max(0, video.duration - 0.1); }} catch (_) {{}}
+            }}
+            try {{ video.playbackRate = 8; }} catch (_) {{}}
+          }}
+        }} else if (wasAdActive && video) {{
+          wasAdActive = false;
+          lastSkippedAdSrc = '';
+          try {{ video.muted = savedMuted; }} catch (_) {{}}
+          try {{
+            if (video.playbackRate > 4) video.playbackRate = savedPlaybackRate || 1;
+          }} catch (_) {{}}
         }}
+
         // Remove anti-adblock popup dialogs if any
         const enforcement = document.querySelector('ytd-enforcement-message-view-model');
         if (enforcement) {{
@@ -943,30 +1092,27 @@ pub fn build_tab_init_script(
           if (v && v.paused) {{ try {{ v.play(); }} catch (_) {{}} }}
         }}
       }};
-      setInterval(skipYouTubeAds, 250);
+      setInterval(skipYouTubeAds, 300);
     }}
   }}
 
-  if (POPUP_BLOCK_ON) {{
-    const origWindowOpen = window.open;
-    window.open = function(url) {{
-      if (url && isBlockedHost(String(url))) return null;
-      return origWindowOpen.apply(this, arguments);
-    }};
-
+  if (POPUP_BLOCK_ON && !IS_YOUTUBE) {{
     document.addEventListener('mousedown', function(e) {{
       const el = e.target;
       if (!el || !el.getBoundingClientRect) return;
+      if (el.closest && el.closest('[role="dialog"], [aria-modal="true"]')) return;
       const st = window.getComputedStyle(el);
       const z = parseInt(st.zIndex, 10) || 0;
       const rect = el.getBoundingClientRect();
       const coversScreen = rect.width >= window.innerWidth * 0.75 && rect.height >= window.innerHeight * 0.75;
       const isTransparent = parseFloat(st.opacity) < 0.1 || st.backgroundColor === 'rgba(0, 0, 0, 0)';
+      const looksClickableTrap = el.tagName === 'A' || st.cursor === 'pointer';
       const isTrap = (st.position === 'fixed' || st.position === 'absolute')
         && z >= 9999
         && coversScreen
         && isTransparent
-        && !el.querySelector('video, iframe, input, form');
+        && looksClickableTrap
+        && !el.querySelector('video, iframe, input, form, canvas, svg, button');
       if (isTrap) {{
         e.preventDefault();
         e.stopPropagation();
@@ -1281,4 +1427,80 @@ pub fn build_tab_init_script(
 }})();
 "#
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn test_adblocker() -> AdBlocker {
+        let dir = std::env::temp_dir().join(format!("vibrowse_adblock_test_{}", now_unix()));
+        AdBlocker::new(dir)
+    }
+
+    #[test]
+    fn root_domain_handles_two_part_cctlds() {
+        assert_eq!(root_domain("verify.shopee.co.id"), "shopee.co.id");
+        assert_eq!(root_domain("shopee.co.id"), "shopee.co.id");
+        assert_eq!(root_domain("seller.shopee.com.my"), "shopee.com.my");
+        assert_eq!(root_domain("www.youtube.com"), "youtube.com");
+    }
+
+    #[test]
+    fn shopee_and_captcha_requests_are_never_blocked() {
+        let ab = test_adblocker();
+        assert!(!ab.should_block_subresource_typed(
+            "https://df.shopee.co.id/api/v4/anti_fraud/collect",
+            "https://shopee.co.id/verify/captcha",
+            "fetch",
+            "POST",
+            true
+        ));
+        assert!(!ab.should_block_subresource_typed(
+            "https://challenges.cloudflare.com/turnstile/v0/api.js",
+            "https://shopee.co.id/verify",
+            "script",
+            "GET",
+            true
+        ));
+        assert!(!ab.should_block_popup(
+            "https://shopee.co.id/buyer/login",
+            "https://verify.shopee.com/challenge",
+            true,
+            true
+        ));
+    }
+
+    #[test]
+    fn youtube_media_and_playback_never_blocked_but_ads_are() {
+        let ab = test_adblocker();
+        assert!(!ab.should_block_subresource_typed(
+            "https://rr2---sn-4g5e6nsd.googlevideo.com/videoplayback?expire=1&ctier=L&oad=1",
+            "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+            "xmlhttprequest",
+            "GET",
+            true
+        ));
+        assert!(!ab.should_block_subresource_typed(
+            "https://www.youtube.com/api/stats/qoe?event=streamingstats",
+            "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+            "ping",
+            "POST",
+            true
+        ));
+        assert!(ab.should_block_subresource_typed(
+            "https://www.youtube.com/api/stats/ads?ad=1",
+            "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+            "xmlhttprequest",
+            "GET",
+            true
+        ));
+        assert!(ab.should_block_subresource_typed(
+            "https://googleads.g.doubleclick.net/pagead/id",
+            "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+            "xmlhttprequest",
+            "GET",
+            true
+        ));
+    }
 }
