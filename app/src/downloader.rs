@@ -46,6 +46,10 @@ pub struct DownloadTaskDto {
     pub connections: u32,
     pub peers: u32,
     pub quality: String,
+    #[serde(default)]
+    pub quality_key: String,
+    #[serde(default)]
+    pub torrent_files: Vec<String>,
     pub error: Option<String>,
     pub created_at: String,
 }
@@ -77,6 +81,8 @@ impl DownloadTaskDto {
             connections,
             peers: 0,
             quality,
+            quality_key: String::new(),
+            torrent_files: Vec::new(),
             error: None,
             created_at: now_iso(),
         }
@@ -110,6 +116,138 @@ pub struct DownloadManager {
     torrent_session: Arc<AsyncMutex<Option<Arc<Session>>>>,
     bin_dir: PathBuf,
     download_dir: PathBuf,
+    store_path: PathBuf,
+    last_persist: Mutex<Instant>,
+}
+
+const MAX_PERSISTED_TASKS: usize = 500;
+
+fn load_persisted_tasks(store_path: &Path) -> Vec<DownloadTaskDto> {
+    let Ok(raw) = std::fs::read_to_string(store_path) else {
+        return Vec::new();
+    };
+    let Ok(mut list) = serde_json::from_str::<Vec<DownloadTaskDto>>(&raw) else {
+        return Vec::new();
+    };
+    for task in &mut list {
+        if matches!(task.status, TaskStatus::Downloading | TaskStatus::Queued) {
+            task.status = TaskStatus::Paused;
+        }
+        task.speed_bps = 0;
+        task.upload_speed_bps = 0;
+        task.eta_secs = 0;
+        task.peers = 0;
+    }
+    if list.len() > MAX_PERSISTED_TASKS {
+        list.truncate(MAX_PERSISTED_TASKS);
+    }
+    list
+}
+
+fn save_persisted_tasks(store_path: &Path, tasks: &[DownloadTaskDto]) {
+    if let Some(parent) = store_path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let slice = if tasks.len() > MAX_PERSISTED_TASKS {
+        &tasks[..MAX_PERSISTED_TASKS]
+    } else {
+        tasks
+    };
+    let Ok(json) = serde_json::to_string_pretty(slice) else {
+        return;
+    };
+    let tmp_path = store_path.with_extension("json.tmp");
+    if std::fs::write(&tmp_path, &json).is_ok() {
+        if std::fs::rename(&tmp_path, store_path).is_err() {
+            let _ = std::fs::write(store_path, &json);
+            let _ = std::fs::remove_file(&tmp_path);
+        }
+    } else {
+        let _ = std::fs::write(store_path, &json);
+    }
+}
+
+/// Safely removes downloaded file(s) for a task without ever touching `download_dir`
+/// or the shared `ViBrowse Torrents` root folder itself.
+fn delete_task_files_from_disk(task: &DownloadTaskDto, download_dir: &Path) {
+    let torrent_dir = download_dir.join("ViBrowse Torrents");
+
+    if task.kind == "torrent" {
+        if !task.torrent_files.is_empty() {
+            for rel in &task.torrent_files {
+                let rel_path = Path::new(rel);
+                if rel_path.is_absolute()
+                    || rel_path
+                        .components()
+                        .any(|c| matches!(c, std::path::Component::ParentDir))
+                {
+                    continue;
+                }
+                let full = torrent_dir.join(rel_path);
+                if full.is_file() {
+                    let _ = std::fs::remove_file(&full);
+                }
+                // Clean up now-empty parent directories strictly inside `torrent_dir`
+                let mut cur = full.parent();
+                while let Some(dir) = cur {
+                    if dir == torrent_dir || !dir.starts_with(&torrent_dir) {
+                        break;
+                    }
+                    if std::fs::remove_dir(dir).is_err() {
+                        break;
+                    }
+                    cur = dir.parent();
+                }
+            }
+        }
+        if !task.filename.trim().is_empty() {
+            let named = torrent_dir.join(&task.filename);
+            if named != torrent_dir
+                && named.parent() == Some(torrent_dir.as_path())
+                && named.exists()
+            {
+                if named.is_dir() {
+                    let _ = std::fs::remove_dir_all(&named);
+                } else if named.is_file() {
+                    let _ = std::fs::remove_file(&named);
+                }
+            }
+        }
+        return;
+    }
+
+    if task.save_path.trim().is_empty() {
+        return;
+    }
+    let target = PathBuf::from(&task.save_path);
+    if target == download_dir || target == torrent_dir {
+        return;
+    }
+    if target.is_file() {
+        let _ = std::fs::remove_file(&target);
+    }
+    // Also clean up partial files left by paused yt-dlp / HTTP downloads
+    for suffix in [".part", ".ytdl"] {
+        let partial = PathBuf::from(format!("{}{}", task.save_path, suffix));
+        if partial.is_file() {
+            let _ = std::fs::remove_file(&partial);
+        }
+    }
+}
+
+fn infer_video_quality_key(quality_label: &str) -> String {
+    let lower = quality_label.to_lowercase();
+    if lower.contains("1080") {
+        "1080p".to_string()
+    } else if lower.contains("720") {
+        "720p".to_string()
+    } else if lower.contains("480") {
+        "480p".to_string()
+    } else if lower.contains("audio") || lower.contains("mp3") || lower.contains("m4a") {
+        "audio".to_string()
+    } else {
+        "best".to_string()
+    }
 }
 
 fn ytdlp_bin_name() -> &'static str {
@@ -171,6 +309,8 @@ impl DownloadManager {
     pub fn new(app_data_dir: PathBuf) -> Self {
         let bin_dir = app_data_dir.join("bin");
         let _ = std::fs::create_dir_all(&bin_dir);
+        let store_path = app_data_dir.join("downloads.json");
+        let initial_tasks = load_persisted_tasks(&store_path);
         let download_dir =
             dirs::download_dir().unwrap_or_else(|| std::env::current_dir().unwrap_or_default());
         let client = Client::builder()
@@ -180,12 +320,14 @@ impl DownloadManager {
             .unwrap_or_else(|_| Client::new());
 
         Self {
-            tasks: Arc::new(Mutex::new(Vec::new())),
+            tasks: Arc::new(Mutex::new(initial_tasks)),
             controls: Arc::new(Mutex::new(HashMap::new())),
             client,
             torrent_session: Arc::new(AsyncMutex::new(None)),
             bin_dir,
             download_dir,
+            store_path,
+            last_persist: Mutex::new(Instant::now()),
         }
     }
 
@@ -193,27 +335,48 @@ impl DownloadManager {
         self.tasks.lock().unwrap().clone()
     }
 
+    pub fn persist_now(&self) {
+        let snapshot = self.tasks.lock().unwrap().clone();
+        save_persisted_tasks(&self.store_path, &snapshot);
+        *self.last_persist.lock().unwrap() = Instant::now();
+    }
+
+    fn persist_if_due(&self, force: bool) {
+        let should_save = force || {
+            let last = self.last_persist.lock().unwrap();
+            last.elapsed() >= Duration::from_secs(3)
+        };
+        if should_save {
+            self.persist_now();
+        }
+    }
+
     pub fn emit_dm(app: &AppHandle) {
+        Self::emit_dm_with_persist(app, false);
+    }
+
+    pub fn emit_dm_and_persist(app: &AppHandle) {
+        Self::emit_dm_with_persist(app, true);
+    }
+
+    fn emit_dm_with_persist(app: &AppHandle, force_persist: bool) {
         if let Some(state) = app.try_state::<crate::state::AppState>() {
+            state.dm.persist_if_due(force_persist);
             let tasks = state.dm.list_tasks();
             let _ = app.emit_to("chrome", "dm-updated", tasks.clone());
             let _ = app.emit_to("panel", "dm-updated", tasks);
         }
     }
 
-    fn register_task(
+    fn register_control(
         &self,
-        app: &AppHandle,
-        task: DownloadTaskDto,
+        id: String,
         torrent_id: Option<usize>,
         torrent_handle: Option<Arc<ManagedTorrent>>,
     ) -> (Arc<AtomicBool>, Arc<AtomicBool>, Arc<Notify>) {
         let paused = Arc::new(AtomicBool::new(false));
         let canceled = Arc::new(AtomicBool::new(false));
         let notify = Arc::new(Notify::new());
-        let id = task.id.clone();
-
-        self.tasks.lock().unwrap().insert(0, task);
         self.controls.lock().unwrap().insert(
             id,
             TaskControl {
@@ -224,8 +387,21 @@ impl DownloadManager {
                 torrent_handle,
             },
         );
-        Self::emit_dm(app);
         (paused, canceled, notify)
+    }
+
+    fn register_task(
+        &self,
+        app: &AppHandle,
+        task: DownloadTaskDto,
+        torrent_id: Option<usize>,
+        torrent_handle: Option<Arc<ManagedTorrent>>,
+    ) -> (Arc<AtomicBool>, Arc<AtomicBool>, Arc<Notify>) {
+        let id = task.id.clone();
+        self.tasks.lock().unwrap().insert(0, task);
+        let ctrl = self.register_control(id, torrent_id, torrent_handle);
+        Self::emit_dm_and_persist(app);
+        ctrl
     }
 
     pub fn resolve_binary_in_path(name: &str) -> Option<PathBuf> {
@@ -356,7 +532,8 @@ impl DownloadManager {
 
         tauri::async_runtime::spawn(async move {
             run_http_task(
-                app, client, tasks, task_id, url, save_path, conn_count, paused, canceled, notify,
+                app, client, tasks, task_id, url, save_path, conn_count, false, paused, canceled,
+                notify,
             )
             .await;
         });
@@ -440,7 +617,7 @@ impl DownloadManager {
             "Menyiapkan engine yt-dlp...".to_string()
         };
 
-        let task = DownloadTaskDto::new(
+        let mut task = DownloadTaskDto::new(
             id.clone(),
             "video",
             initial_name,
@@ -450,12 +627,42 @@ impl DownloadManager {
             4,
             quality_label.to_string(),
         );
+        task.quality_key = quality;
         let (paused, canceled, notify) = self.register_task(&app, task, None, None);
 
+        self.spawn_video_worker(
+            app,
+            id.clone(),
+            url,
+            format_spec.to_string(),
+            is_audio,
+            ffmpeg_path,
+            existing_ytdlp,
+            paused,
+            canceled,
+            notify,
+        );
+
+        Ok(id)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn spawn_video_worker(
+        &self,
+        app: AppHandle,
+        task_id: String,
+        url: String,
+        format_str: String,
+        is_audio: bool,
+        ffmpeg_path: Option<PathBuf>,
+        existing_ytdlp: Option<PathBuf>,
+        paused: Arc<AtomicBool>,
+        canceled: Arc<AtomicBool>,
+        notify: Arc<Notify>,
+    ) {
         let tasks = self.tasks.clone();
         let download_dir = self.download_dir.clone();
-        let task_id = id.clone();
-        let format_str = format_spec.to_string();
+        let has_ffmpeg = ffmpeg_path.is_some();
 
         tauri::async_runtime::spawn(async move {
             let ytdlp_path = match existing_ytdlp {
@@ -811,16 +1018,45 @@ impl DownloadManager {
                     }
                 });
             }
-            Self::emit_dm(&app);
+            Self::emit_dm_and_persist(&app);
         });
-
-        Ok(id)
     }
 
     /// 3. Native Rust BitTorrent / Magnet Client (`librqbit`)
     pub async fn start_torrent_download(
         &self,
         app: AppHandle,
+        magnet_or_url: String,
+    ) -> Result<String, String> {
+        let trimmed = magnet_or_url.trim().to_string();
+        // If this exact torrent/magnet already exists in the list as active or paused, resume it
+        // instead of creating a duplicate entry.
+        let existing_match = {
+            let list = self.tasks.lock().unwrap();
+            list.iter()
+                .find(|t| {
+                    t.kind == "torrent"
+                        && t.url == trimmed
+                        && matches!(
+                            t.status,
+                            TaskStatus::Downloading | TaskStatus::Queued | TaskStatus::Paused
+                        )
+                })
+                .map(|t| (t.id.clone(), t.status))
+        };
+        if let Some((existing_id, status)) = existing_match {
+            if status == TaskStatus::Paused {
+                self.resume_task(app, &existing_id).await?;
+            }
+            return Ok(existing_id);
+        }
+        self.attach_and_spawn_torrent(app, None, trimmed).await
+    }
+
+    async fn attach_and_spawn_torrent(
+        &self,
+        app: AppHandle,
+        existing_id: Option<String>,
         magnet_or_url: String,
     ) -> Result<String, String> {
         let torrent_dir = self.download_dir.join("ViBrowse Torrents");
@@ -869,29 +1105,45 @@ impl DownloadManager {
             }
         };
 
-        let id = short_id();
+        let _ = session.unpause(&handle).await;
+
         let name = handle
             .name()
             .unwrap_or_else(|| infer_filename_from_url(&magnet_or_url));
 
-        let task = DownloadTaskDto::new(
-            id.clone(),
-            "torrent",
-            name,
-            magnet_or_url,
-            torrent_dir.to_string_lossy().to_string(),
-            TaskStatus::Downloading,
-            0,
-            "BitTorrent P2P".to_string(),
-        );
-        let (paused, canceled, notify) =
-            self.register_task(&app, task, Some(rq_id), Some(handle.clone()));
+        let (id, paused, canceled, notify) = if let Some(reuse_id) = existing_id {
+            update_task(&self.tasks, &reuse_id, |t| {
+                if !name.trim().is_empty() && t.filename == "Torrent Download" {
+                    t.filename = name.clone();
+                }
+                t.status = TaskStatus::Downloading;
+                t.error = None;
+            });
+            let (p, c, n) = self.register_control(reuse_id.clone(), Some(rq_id), Some(handle.clone()));
+            Self::emit_dm_and_persist(&app);
+            (reuse_id, p, c, n)
+        } else {
+            let id = short_id();
+            let task = DownloadTaskDto::new(
+                id.clone(),
+                "torrent",
+                name,
+                magnet_or_url,
+                torrent_dir.to_string_lossy().to_string(),
+                TaskStatus::Downloading,
+                0,
+                "BitTorrent P2P".to_string(),
+            );
+            let (p, c, n) = self.register_task(&app, task, Some(rq_id), Some(handle.clone()));
+            (id, p, c, n)
+        };
 
         let tasks = self.tasks.clone();
         let task_id = id.clone();
 
         tauri::async_runtime::spawn(async move {
             let mut ticker = tokio::time::interval(Duration::from_secs(1));
+            let mut recorded_files = false;
             loop {
                 tokio::select! {
                     biased;
@@ -921,6 +1173,23 @@ impl DownloadManager {
                 };
 
                 let new_name = handle.name();
+                let discovered_files: Option<Vec<String>> = if !recorded_files {
+                    handle
+                        .with_metadata(|meta| {
+                            meta.file_infos
+                                .iter()
+                                .map(|fi| fi.relative_filename.to_string_lossy().to_string())
+                                .collect::<Vec<String>>()
+                        })
+                        .ok()
+                        .filter(|v| !v.is_empty())
+                } else {
+                    None
+                };
+                if discovered_files.is_some() {
+                    recorded_files = true;
+                }
+
                 let new_status = if stats.error.is_some() {
                     TaskStatus::Failed
                 } else if paused.load(Ordering::Relaxed) {
@@ -931,12 +1200,28 @@ impl DownloadManager {
                     TaskStatus::Downloading
                 };
 
+                let mut force_save = stats.finished || stats.error.is_some();
                 update_task(&tasks, &task_id, |t| {
                     if let Some(n) = new_name {
-                        t.filename = n;
+                        if t.filename != n {
+                            t.filename = n.clone();
+                            force_save = true;
+                        }
+                        let named_path = torrent_dir.join(&n);
+                        if named_path.exists() {
+                            t.save_path = named_path.to_string_lossy().to_string();
+                        }
                     }
-                    t.total_bytes = stats.total_bytes;
-                    t.downloaded_bytes = stats.progress_bytes;
+                    if let Some(files) = discovered_files {
+                        t.torrent_files = files;
+                        force_save = true;
+                    }
+                    if stats.total_bytes > 0 {
+                        t.total_bytes = stats.total_bytes;
+                    }
+                    if stats.progress_bytes > 0 || stats.finished {
+                        t.downloaded_bytes = stats.progress_bytes;
+                    }
                     t.speed_bps = down_bps;
                     t.upload_speed_bps = up_bps;
                     t.peers = peers;
@@ -945,7 +1230,11 @@ impl DownloadManager {
                     t.status = new_status;
                     t.error = stats.error.clone();
                 });
-                Self::emit_dm(&app);
+                if force_save {
+                    Self::emit_dm_and_persist(&app);
+                } else {
+                    Self::emit_dm(&app);
+                }
 
                 if stats.finished {
                     break;
@@ -959,13 +1248,13 @@ impl DownloadManager {
     pub async fn pause_task(&self, app: AppHandle, id: &str) -> Result<(), String> {
         let handle = {
             let controls = self.controls.lock().unwrap();
-            let ctrl = controls
-                .get(id)
-                .ok_or_else(|| "Task tidak ditemukan".to_string())?;
-            ctrl.paused.store(true, Ordering::Relaxed);
-            ctrl.notify.notify_waiters();
-            ctrl.torrent_handle.clone()
-        };
+            controls.get(id).map(|ctrl| {
+                ctrl.paused.store(true, Ordering::Relaxed);
+                ctrl.notify.notify_waiters();
+                ctrl.torrent_handle.clone()
+            })
+        }
+        .flatten();
 
         if let Some(h) = handle {
             if let Some(session) = self.torrent_session.lock().await.as_ref() {
@@ -976,42 +1265,159 @@ impl DownloadManager {
             if matches!(t.status, TaskStatus::Downloading | TaskStatus::Queued) {
                 t.status = TaskStatus::Paused;
                 t.speed_bps = 0;
+                t.upload_speed_bps = 0;
                 t.eta_secs = 0;
             }
         });
-        Self::emit_dm(&app);
+        Self::emit_dm_and_persist(&app);
         Ok(())
     }
 
     pub async fn resume_task(&self, app: AppHandle, id: &str) -> Result<(), String> {
-        let handle = {
+        let live_ctrl = {
             let controls = self.controls.lock().unwrap();
-            let ctrl = controls
-                .get(id)
-                .ok_or_else(|| "Task tidak ditemukan".to_string())?;
-            ctrl.paused.store(false, Ordering::Relaxed);
-            ctrl.notify.notify_waiters();
-            ctrl.torrent_handle.clone()
+            controls.get(id).map(|ctrl| {
+                ctrl.paused.store(false, Ordering::Relaxed);
+                ctrl.notify.notify_waiters();
+                ctrl.torrent_handle.clone()
+            })
         };
 
-        if let Some(h) = handle {
-            if let Some(session) = self.torrent_session.lock().await.as_ref() {
-                let _ = session.unpause(&h).await;
+        if let Some(handle_opt) = live_ctrl {
+            if let Some(h) = handle_opt {
+                if let Some(session) = self.torrent_session.lock().await.as_ref() {
+                    let _ = session.unpause(&h).await;
+                }
+            }
+            update_task(&self.tasks, id, |t| {
+                if t.status == TaskStatus::Paused {
+                    t.status = TaskStatus::Downloading;
+                    t.error = None;
+                }
+            });
+            Self::emit_dm_and_persist(&app);
+            return Ok(());
+        }
+
+        // Persisted task from a previous session (or failed/canceled retry) — re-attach using the same ID
+        let task = self
+            .tasks
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|t| t.id == id)
+            .cloned()
+            .ok_or_else(|| "Task tidak ditemukan".to_string())?;
+
+        match task.kind.as_str() {
+            "torrent" => {
+                self.attach_and_spawn_torrent(app, Some(task.id), task.url)
+                    .await?;
+                Ok(())
+            }
+            "video" => {
+                let q_key = if !task.quality_key.is_empty() {
+                    task.quality_key.clone()
+                } else {
+                    infer_video_quality_key(&task.quality)
+                };
+                let ffmpeg_path = self.resolve_ffmpeg_path();
+                let has_ffmpeg = ffmpeg_path.is_some();
+                let is_audio = matches!(q_key.as_str(), "audio" | "mp3");
+                let format_spec = match q_key.as_str() {
+                    "1080p" => {
+                        if has_ffmpeg {
+                            "bv*[height<=1080][ext=mp4]+ba[ext=m4a]/b[height<=1080][ext=mp4]/bv*[height<=1080]+ba/b[height<=1080]/b"
+                        } else {
+                            "b[height<=1080][ext=mp4]/b[height<=1080]/b[ext=mp4]/b"
+                        }
+                    }
+                    "720p" => {
+                        if has_ffmpeg {
+                            "bv*[height<=720][ext=mp4]+ba[ext=m4a]/b[height<=720][ext=mp4]/bv*[height<=720]+ba/b[height<=720]/b"
+                        } else {
+                            "b[height<=720][ext=mp4]/b[height<=720]/b[ext=mp4]/b"
+                        }
+                    }
+                    "480p" => {
+                        if has_ffmpeg {
+                            "bv*[height<=480][ext=mp4]+ba[ext=m4a]/b[height<=480][ext=mp4]/bv*[height<=480]+ba/b[height<=480]/b"
+                        } else {
+                            "b[height<=480][ext=mp4]/b[height<=480]/b[ext=mp4]/b"
+                        }
+                    }
+                    "audio" | "mp3" => {
+                        if has_ffmpeg {
+                            "ba/b"
+                        } else {
+                            "ba[ext=m4a]/ba/b"
+                        }
+                    }
+                    _ => {
+                        if has_ffmpeg {
+                            "bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]/bv*+ba/b"
+                        } else {
+                            "b[ext=mp4]/b"
+                        }
+                    }
+                };
+                update_task(&self.tasks, &task.id, |t| {
+                    t.status = TaskStatus::Downloading;
+                    t.error = None;
+                });
+                let (paused, canceled, notify) =
+                    self.register_control(task.id.clone(), None, None);
+                Self::emit_dm_and_persist(&app);
+                let existing_ytdlp = self.resolve_ytdlp_path();
+                self.spawn_video_worker(
+                    app,
+                    task.id,
+                    task.url,
+                    format_spec.to_string(),
+                    is_audio,
+                    ffmpeg_path,
+                    existing_ytdlp,
+                    paused,
+                    canceled,
+                    notify,
+                );
+                Ok(())
+            }
+            _ => {
+                // HTTP download resume/retry
+                let conn_count = task.connections.clamp(1, 16);
+                let save_path = if task.save_path.trim().is_empty() {
+                    unique_path(&self.download_dir, &task.filename)
+                } else {
+                    PathBuf::from(&task.save_path)
+                };
+                update_task(&self.tasks, &task.id, |t| {
+                    t.status = TaskStatus::Queued;
+                    t.error = None;
+                });
+                let (paused, canceled, notify) =
+                    self.register_control(task.id.clone(), None, None);
+                Self::emit_dm_and_persist(&app);
+                let client = self.client.clone();
+                let tasks = self.tasks.clone();
+                let task_id = task.id;
+                let url = task.url;
+                tauri::async_runtime::spawn(async move {
+                    run_http_task(
+                        app, client, tasks, task_id, url, save_path, conn_count, true, paused,
+                        canceled, notify,
+                    )
+                    .await;
+                });
+                Ok(())
             }
         }
-        update_task(&self.tasks, id, |t| {
-            if t.status == TaskStatus::Paused {
-                t.status = TaskStatus::Downloading;
-            }
-        });
-        Self::emit_dm(&app);
-        Ok(())
     }
 
     pub async fn cancel_task(&self, app: AppHandle, id: &str) -> Result<(), String> {
         let torrent_id = {
-            let controls = self.controls.lock().unwrap();
-            controls.get(id).and_then(|ctrl| {
+            let mut controls = self.controls.lock().unwrap();
+            controls.remove(id).and_then(|ctrl| {
                 ctrl.canceled.store(true, Ordering::Relaxed);
                 ctrl.paused.store(false, Ordering::Relaxed);
                 ctrl.notify.notify_waiters();
@@ -1027,25 +1433,101 @@ impl DownloadManager {
         update_task(&self.tasks, id, |t| {
             t.status = TaskStatus::Canceled;
             t.speed_bps = 0;
+            t.upload_speed_bps = 0;
+            t.eta_secs = 0;
         });
-        Self::emit_dm(&app);
+        Self::emit_dm_and_persist(&app);
         Ok(())
     }
 
-    pub fn remove_task(&self, app: AppHandle, id: &str) {
-        self.tasks.lock().unwrap().retain(|t| t.id != id);
-        self.controls.lock().unwrap().remove(id);
-        Self::emit_dm(&app);
+    pub async fn remove_task(
+        &self,
+        app: AppHandle,
+        id: &str,
+        delete_files: bool,
+    ) -> Result<(), String> {
+        let torrent_id = {
+            let mut controls = self.controls.lock().unwrap();
+            controls.remove(id).and_then(|ctrl| {
+                ctrl.canceled.store(true, Ordering::Relaxed);
+                ctrl.paused.store(false, Ordering::Relaxed);
+                ctrl.notify.notify_waiters();
+                ctrl.torrent_id
+            })
+        };
+
+        let removed_task = {
+            let mut list = self.tasks.lock().unwrap();
+            let pos = list.iter().position(|t| t.id == id);
+            pos.map(|idx| list.remove(idx))
+        };
+
+        let mut deleted_by_session = false;
+        if let Some(rq_id) = torrent_id {
+            if let Some(session) = self.torrent_session.lock().await.as_ref() {
+                if session
+                    .delete(TorrentIdOrHash::Id(rq_id), delete_files)
+                    .await
+                    .is_ok()
+                {
+                    deleted_by_session = delete_files;
+                }
+            }
+        }
+
+        if delete_files && !deleted_by_session {
+            if let Some(task) = removed_task {
+                // Brief grace wait so any stopped worker flushes/closes its file handle on Windows
+                tokio::time::sleep(Duration::from_millis(120)).await;
+                delete_task_files_from_disk(&task, &self.download_dir);
+            }
+        }
+
+        Self::emit_dm_and_persist(&app);
+        Ok(())
     }
 
-    pub fn clear_finished(&self, app: AppHandle) {
-        self.tasks.lock().unwrap().retain(|t| {
-            matches!(
-                t.status,
-                TaskStatus::Downloading | TaskStatus::Queued | TaskStatus::Paused
-            )
-        });
-        Self::emit_dm(&app);
+    pub async fn clear_finished(&self, app: AppHandle, delete_files: bool) -> Result<(), String> {
+        let finished_tasks: Vec<DownloadTaskDto> = {
+            let mut list = self.tasks.lock().unwrap();
+            let mut removed = Vec::new();
+            list.retain(|t| {
+                let keep = matches!(
+                    t.status,
+                    TaskStatus::Downloading | TaskStatus::Queued | TaskStatus::Paused
+                );
+                if !keep {
+                    removed.push(t.clone());
+                }
+                keep
+            });
+            removed
+        };
+
+        for task in finished_tasks {
+            let torrent_id = {
+                let mut controls = self.controls.lock().unwrap();
+                controls.remove(&task.id).and_then(|c| c.torrent_id)
+            };
+            let mut deleted_by_session = false;
+            if let Some(rq_id) = torrent_id {
+                if let Some(session) = self.torrent_session.lock().await.as_ref() {
+                    if session
+                        .delete(TorrentIdOrHash::Id(rq_id), delete_files)
+                        .await
+                        .is_ok()
+                    {
+                        deleted_by_session = delete_files;
+                    }
+                }
+            }
+            if delete_files && !deleted_by_session {
+                delete_task_files_from_disk(&task, &self.download_dir);
+            }
+        }
+
+        Self::emit_dm_and_persist(&app);
+        Ok(())
     }
 }
 
@@ -1058,12 +1540,13 @@ async fn run_http_task(
     url: String,
     mut save_path: PathBuf,
     connections: u32,
+    resume_existing: bool,
     paused: Arc<AtomicBool>,
     canceled: Arc<AtomicBool>,
     notify: Arc<Notify>,
 ) {
     update_task(&tasks, &id, |t| t.status = TaskStatus::Downloading);
-    DownloadManager::emit_dm(&app);
+    DownloadManager::emit_dm_and_persist(&app);
 
     let mut total_bytes: u64 = 0;
     let mut supports_ranges = false;
@@ -1083,28 +1566,53 @@ async fn run_http_task(
         {
             supports_ranges = ar.to_lowercase().contains("bytes");
         }
-        if let Some(cd) = head
-            .headers()
-            .get(CONTENT_DISPOSITION)
-            .and_then(|v| v.to_str().ok())
-        {
-            if let Some(fname) = extract_disposition_filename(cd) {
-                if let Some(parent) = save_path.parent() {
-                    save_path = unique_path(parent, &fname);
-                    update_task(&tasks, &id, |t| {
-                        t.filename = save_path
-                            .file_name()
-                            .and_then(|n| n.to_str())
-                            .unwrap_or(&fname)
-                            .to_string();
-                        t.save_path = save_path.to_string_lossy().to_string();
-                    });
+        if !resume_existing {
+            if let Some(cd) = head
+                .headers()
+                .get(CONTENT_DISPOSITION)
+                .and_then(|v| v.to_str().ok())
+            {
+                if let Some(fname) = extract_disposition_filename(cd) {
+                    if let Some(parent) = save_path.parent() {
+                        save_path = unique_path(parent, &fname);
+                        update_task(&tasks, &id, |t| {
+                            t.filename = save_path
+                                .file_name()
+                                .and_then(|n| n.to_str())
+                                .unwrap_or(&fname)
+                                .to_string();
+                            t.save_path = save_path.to_string_lossy().to_string();
+                        });
+                    }
                 }
             }
         }
     }
 
-    let use_multi = supports_ranges && total_bytes >= 1_048_576 && connections > 1;
+    let existing_len = if resume_existing && save_path.is_file() {
+        std::fs::metadata(&save_path).map(|m| m.len()).unwrap_or(0)
+    } else {
+        0
+    };
+    let can_resume_single =
+        resume_existing && supports_ranges && existing_len > 0 && total_bytes > existing_len;
+
+    // If the file on disk is already complete, mark completed without re-downloading.
+    if resume_existing && total_bytes > 0 && existing_len == total_bytes {
+        update_task(&tasks, &id, |t| {
+            t.status = TaskStatus::Completed;
+            t.total_bytes = total_bytes;
+            t.downloaded_bytes = total_bytes;
+            t.speed_bps = 0;
+            t.eta_secs = 0;
+            t.error = None;
+        });
+        DownloadManager::emit_dm_and_persist(&app);
+        return;
+    }
+
+    let use_multi =
+        !can_resume_single && supports_ranges && total_bytes >= 1_048_576 && connections > 1;
     let actual_conns = if use_multi { connections } else { 1 };
 
     update_task(&tasks, &id, |t| {
@@ -1112,13 +1620,16 @@ async fn run_http_task(
         t.connections = actual_conns;
         t.quality = if use_multi {
             format!("{}-Conn IDM", actual_conns)
+        } else if can_resume_single {
+            "Resume Stream".to_string()
         } else {
             "Direct Stream".to_string()
         };
     });
     DownloadManager::emit_dm(&app);
 
-    let downloaded = Arc::new(AtomicU64::new(0));
+    let initial_bytes = if can_resume_single { existing_len } else { 0 };
+    let downloaded = Arc::new(AtomicU64::new(initial_bytes));
     let stop_reporter = Arc::new(AtomicBool::new(false));
     let reporter = {
         let stop = stop_reporter.clone();
@@ -1128,7 +1639,7 @@ async fn run_http_task(
         let app = app.clone();
         let paused = paused.clone();
         tauri::async_runtime::spawn(async move {
-            let mut prev: u64 = 0;
+            let mut prev: u64 = initial_bytes;
             let mut ticker = tokio::time::interval(Duration::from_millis(500));
             while !stop.load(Ordering::Relaxed) {
                 ticker.tick().await;
@@ -1170,7 +1681,14 @@ async fn run_http_task(
         .await
     } else {
         run_single_http(
-            &client, &url, &save_path, &downloaded, &paused, &canceled, &notify,
+            &client,
+            &url,
+            &save_path,
+            initial_bytes,
+            &downloaded,
+            &paused,
+            &canceled,
+            &notify,
         )
         .await
     };
@@ -1207,7 +1725,7 @@ async fn run_http_task(
             }),
         }
     }
-    DownloadManager::emit_dm(&app);
+    DownloadManager::emit_dm_and_persist(&app);
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1326,10 +1844,12 @@ async fn run_segmented_http(
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn run_single_http(
     client: &Client,
     url: &str,
     save_path: &Path,
+    resume_from: u64,
     downloaded: &Arc<AtomicU64>,
     paused: &Arc<AtomicBool>,
     canceled: &Arc<AtomicBool>,
@@ -1338,23 +1858,43 @@ async fn run_single_http(
     if wait_if_paused(paused, canceled, notify).await {
         return Ok(());
     }
-    let req_fut = client.get(url).send();
+    let build_req = || {
+        let mut req = client.get(url);
+        if resume_from > 0 {
+            req = req.header(RANGE, format!("bytes={}-", resume_from));
+        }
+        req
+    };
+    let req_fut = build_req().send();
     let mut resp = tokio::select! {
         biased;
         _ = notify.notified() => {
             if canceled.load(Ordering::Relaxed) {
                 return Ok(());
             }
-            client.get(url).send().await.map_err(|e| e.to_string())?
+            build_req().send().await.map_err(|e| e.to_string())?
         }
         r = req_fut => r.map_err(|e| e.to_string())?,
     };
     if !resp.status().is_success() {
         return Err(format!("HTTP error: {}", resp.status()));
     }
-    let mut file = tokio::fs::File::create(save_path)
-        .await
-        .map_err(|e| e.to_string())?;
+    let is_partial = resume_from > 0 && resp.status() == reqwest::StatusCode::PARTIAL_CONTENT;
+    if resume_from > 0 && !is_partial {
+        downloaded.store(0, Ordering::Relaxed);
+    }
+    let mut file = if is_partial {
+        OpenOptions::new()
+            .write(true)
+            .append(true)
+            .open(save_path)
+            .await
+            .map_err(|e| e.to_string())?
+    } else {
+        tokio::fs::File::create(save_path)
+            .await
+            .map_err(|e| e.to_string())?
+    };
     loop {
         if wait_if_paused(paused, canceled, notify).await {
             return Ok(());
@@ -1589,4 +2129,117 @@ fn normalize_video_url(raw_url: &str) -> String {
         return format!("https://x.com{}", parsed.path());
     }
     raw_url.trim().to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn persisted_tasks_reload_active_as_paused() {
+        let dir = std::env::temp_dir().join(format!("vibrowse_dm_persist_{}", short_id()));
+        let store = dir.join("downloads.json");
+        let mut active = DownloadTaskDto::new(
+            "t1".into(),
+            "torrent",
+            "Ubuntu ISO".into(),
+            "magnet:?xt=urn:btih:abc".into(),
+            "C:\\Downloads\\ViBrowse Torrents\\Ubuntu ISO".into(),
+            TaskStatus::Downloading,
+            12,
+            "BitTorrent P2P".into(),
+        );
+        active.speed_bps = 1024;
+        active.downloaded_bytes = 500;
+        active.total_bytes = 1000;
+
+        let done = DownloadTaskDto::new(
+            "t2".into(),
+            "http",
+            "app.zip".into(),
+            "https://example.com/app.zip".into(),
+            "C:\\Downloads\\app.zip".into(),
+            TaskStatus::Completed,
+            8,
+            "8-Conn IDM".into(),
+        );
+
+        save_persisted_tasks(&store, &[active, done]);
+        let loaded = load_persisted_tasks(&store);
+        assert_eq!(loaded.len(), 2);
+        assert_eq!(loaded[0].id, "t1");
+        assert_eq!(loaded[0].status, TaskStatus::Paused);
+        assert_eq!(loaded[0].speed_bps, 0);
+        assert_eq!(loaded[0].downloaded_bytes, 500);
+        assert_eq!(loaded[1].id, "t2");
+        assert_eq!(loaded[1].status, TaskStatus::Completed);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn delete_task_files_removes_only_target_and_protects_root_dirs() {
+        let dl_dir = std::env::temp_dir().join(format!("vibrowse_dm_del_{}", short_id()));
+        let torrent_dir = dl_dir.join("ViBrowse Torrents");
+        let album_dir = torrent_dir.join("MyTorrentFolder");
+        let other_dir = torrent_dir.join("OtherTorrent");
+        std::fs::create_dir_all(&album_dir).unwrap();
+        std::fs::create_dir_all(&other_dir).unwrap();
+
+        let http_file = dl_dir.join("sample.zip");
+        let http_part = dl_dir.join("sample.zip.part");
+        let t_file = album_dir.join("movie.mkv");
+        let other_file = other_dir.join("keep.mkv");
+        std::fs::write(&http_file, b"hello").unwrap();
+        std::fs::write(&http_part, b"part").unwrap();
+        std::fs::write(&t_file, b"video").unwrap();
+        std::fs::write(&other_file, b"keep").unwrap();
+
+        let http_task = DownloadTaskDto::new(
+            "h1".into(),
+            "http",
+            "sample.zip".into(),
+            "https://example.com/sample.zip".into(),
+            http_file.to_string_lossy().to_string(),
+            TaskStatus::Completed,
+            8,
+            "8-Conn IDM".into(),
+        );
+        delete_task_files_from_disk(&http_task, &dl_dir);
+        assert!(!http_file.exists());
+        assert!(!http_part.exists());
+
+        let mut torrent_task = DownloadTaskDto::new(
+            "tr1".into(),
+            "torrent",
+            "MyTorrentFolder".into(),
+            "magnet:?xt=urn:btih:123".into(),
+            album_dir.to_string_lossy().to_string(),
+            TaskStatus::Completed,
+            0,
+            "BitTorrent P2P".into(),
+        );
+        torrent_task.torrent_files = vec!["MyTorrentFolder/movie.mkv".into()];
+        delete_task_files_from_disk(&torrent_task, &dl_dir);
+        assert!(!t_file.exists());
+        assert!(!album_dir.exists());
+        assert!(torrent_dir.exists());
+        assert!(other_file.exists());
+
+        // Safety guard: task whose save_path equals download_dir must never delete download_dir
+        let guard_task = DownloadTaskDto::new(
+            "v1".into(),
+            "video",
+            "pending".into(),
+            "https://youtube.com/watch?v=1".into(),
+            dl_dir.to_string_lossy().to_string(),
+            TaskStatus::Failed,
+            4,
+            "Best".into(),
+        );
+        delete_task_files_from_disk(&guard_task, &dl_dir);
+        assert!(dl_dir.exists());
+
+        let _ = std::fs::remove_dir_all(&dl_dir);
+    }
 }

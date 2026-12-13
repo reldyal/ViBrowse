@@ -468,13 +468,28 @@ pub async fn cmd_dm_cancel(
 }
 
 #[tauri::command]
-pub fn cmd_dm_remove(app: AppHandle, state: State<'_, AppState>, id: String) {
-    state.dm.remove_task(app, &id);
+pub async fn cmd_dm_remove(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+    delete_files: Option<bool>,
+) -> Result<(), String> {
+    state
+        .dm
+        .remove_task(app, &id, delete_files.unwrap_or(false))
+        .await
 }
 
 #[tauri::command]
-pub fn cmd_dm_clear_finished(app: AppHandle, state: State<'_, AppState>) {
-    state.dm.clear_finished(app);
+pub async fn cmd_dm_clear_finished(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    delete_files: Option<bool>,
+) -> Result<(), String> {
+    state
+        .dm
+        .clear_finished(app, delete_files.unwrap_or(false))
+        .await
 }
 
 #[tauri::command]

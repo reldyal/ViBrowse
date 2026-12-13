@@ -21,7 +21,7 @@
   </table>
   <p><strong>Browser Desktop Modern yang Ultra-Ringan (~2.45 MB), Hemat RAM, &amp; Kompatibel Setara Google Chrome</strong></p>
   <p>
-    <a href="https://browse.vibrain.id"><img src="https://img.shields.io/badge/Release-V1.2.9-2563eb?style=for-the-badge" alt="Version V1.2.9" /></a>
+    <a href="https://browse.vibrain.id"><img src="https://img.shields.io/badge/Release-V1.2.10-2563eb?style=for-the-badge" alt="Version V1.2.10" /></a>
     <img src="https://img.shields.io/badge/Built%20With-Rust%20%2B%20Tauri%20v2-f97316?style=for-the-badge" alt="Rust + Tauri v2" />
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-10b981?style=for-the-badge" alt="GPL-3.0 License" /></a>
   </p>
@@ -52,17 +52,17 @@
 
 ---
 
-## Unduh Rilis Resmi (V1.2.9)
+## Unduh Rilis Resmi (V1.2.10)
 
 Unduh langsung lewat **[GitHub Releases](https://github.com/vibrainstudioofficial/ViBrowse/releases/latest)** atau melalui **[Website Resmi](https://browse.vibrain.id/#unduh)**:
 
 | Platform | Paket | Ukuran | Tautan Unduh |
 | --- | --- | --- | --- |
-| **Windows 10 / 11 (x64)** | `ViBrowse-V1.2.9-Setup.exe` | **2.82 MB** | [GitHub Releases](https://github.com/vibrainstudioofficial/ViBrowse/releases/download/V1.2.9/ViBrowse-V1.2.9-Setup.exe) |
-| **Windows 10 / 11 (x64)** | `ViBrowse-V1.2.9-Portable.zip` | **3.37 MB** | [GitHub Releases](https://github.com/vibrainstudioofficial/ViBrowse/releases/download/V1.2.9/ViBrowse-V1.2.9-Portable.zip) |
-| **Linux Debian / Ubuntu (x64)** | `ViBrowse-V1.2.9-linux-amd64.deb` | **2.8 MB** | [GitHub Releases](https://github.com/vibrainstudioofficial/ViBrowse/releases/download/V1.2.9/ViBrowse-V1.2.9-linux-amd64.deb) |
-| **Linux Fedora / RHEL (x64)** | `ViBrowse-V1.2.9-linux-x86_64.rpm` | **3.0 MB** | [GitHub Releases](https://github.com/vibrainstudioofficial/ViBrowse/releases/download/V1.2.9/ViBrowse-V1.2.9-linux-x86_64.rpm) |
-| **Source Code (Compile Sendiri)** | `ViBrowse-V1.2.9-source.zip` | **199 KB** | [GitHub Releases](https://github.com/vibrainstudioofficial/ViBrowse/releases/download/V1.2.9/ViBrowse-V1.2.9-source.zip) |
+| **Windows 10 / 11 (x64)** | `ViBrowse-V1.2.10-Setup.exe` | **2.83 MB** | [GitHub Releases](https://github.com/vibrainstudioofficial/ViBrowse/releases/download/V1.2.10/ViBrowse-V1.2.10-Setup.exe) |
+| **Windows 10 / 11 (x64)** | `ViBrowse-V1.2.10-Portable.zip` | **3.39 MB** | [GitHub Releases](https://github.com/vibrainstudioofficial/ViBrowse/releases/download/V1.2.10/ViBrowse-V1.2.10-Portable.zip) |
+| **Linux Debian / Ubuntu (x64)** | `ViBrowse-V1.2.10-linux-amd64.deb` | **2.8 MB** | [GitHub Releases](https://github.com/vibrainstudioofficial/ViBrowse/releases/download/V1.2.10/ViBrowse-V1.2.10-linux-amd64.deb) |
+| **Linux Fedora / RHEL (x64)** | `ViBrowse-V1.2.10-linux-x86_64.rpm` | **3.0 MB** | [GitHub Releases](https://github.com/vibrainstudioofficial/ViBrowse/releases/download/V1.2.10/ViBrowse-V1.2.10-linux-x86_64.rpm) |
+| **Source Code (Compile Sendiri)** | `ViBrowse-V1.2.10-source.zip` | **206 KB** | [GitHub Releases](https://github.com/vibrainstudioofficial/ViBrowse/releases/download/V1.2.10/ViBrowse-V1.2.10-source.zip) |
 
 ---
 
@@ -70,7 +70,11 @@ Unduh langsung lewat **[GitHub Releases](https://github.com/vibrainstudioofficia
 
 Seluruh riwayat lengkap tersedia di [**CHANGELOG.md**](CHANGELOG.md):
 
-### `V1.2.9` (Terbaru)
+### `V1.2.10` (Terbaru)
+- **Riwayat Download Persisten & Resume Setelah Restart**: Daftar unduhan kini tersimpan otomatis ke disk (`downloads.json`) sehingga tidak hilang saat aplikasi ditutup; unduhan Torrent (`librqbit`), Video (`yt-dlp --continue`), dan HTTP (`Range`) dapat langsung dilanjutkan kembali dari posisi terakhir.
+- **Opsi Hapus Daftar Saja vs Hapus Daftar & File**: Modal konfirmasi di Download Manager & Side Panel saat menghapus item atau membersihkan riwayat selesai, dengan proteksi agar penghapusan file torrent tidak menyentuh folder torrent lain.
+
+### `V1.2.9`
 - **Fix Verifikasi Loop Shopee**: Melindungi domain Shopee/ShopeePay & CAPTCHA dari AdBlock dan JS tamper (`window.fetch`/`window.open`), menonaktifkan Edge Tracking Prevention bawaan WebView2, memperbaiki `root_domain()` untuk `.co.id`, serta memperketat deteksi overlay click-trap agar modal/slider verifikasi tidak terhapus.
 - **Fix Buffer/Cache YouTube Sering Ter-clear**: Menghapus blokir `googlevideo.com/videoplayback` (`ctier=L`/`oad=`) + fast-path bypass media & endpoint playback YouTube, memperbaiki `skipYouTubeAds` agar aman saat buffering & memulihkan `muted`/`playbackRate`, serta melindungi tab pemutar audio dari Auto Tab Sleeping.
 

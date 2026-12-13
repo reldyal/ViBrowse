@@ -344,6 +344,52 @@ function renderInternalPages() {
   }
 }
 
+function openDmDeleteModal({ title, desc, onListOnly, onWithFiles }) {
+  const modal = $('dm-delete-modal');
+  if (!modal) return;
+  $('dm-del-title').textContent = title;
+  $('dm-del-desc').textContent = desc;
+  const close = () => modal.classList.add('hidden');
+
+  $('dm-del-list-only').onclick = async () => {
+    close();
+    try { await onListOnly(); } catch (err) { alert(String(err)); }
+  };
+  $('dm-del-with-files').onclick = async () => {
+    close();
+    try { await onWithFiles(); } catch (err) { alert(String(err)); }
+  };
+  $('dm-del-cancel').onclick = close;
+  modal.onclick = (e) => { if (e.target === modal) close(); };
+  modal.classList.remove('hidden');
+}
+
+function promptRemoveTask(task) {
+  openDmDeleteModal({
+    title: 'Hapus Unduhan',
+    desc: `"${task.filename}" — pilih apakah hanya dihapus dari riwayat daftar unduhan atau sekalian hapus file di disk.`,
+    onListOnly: () => invoke('cmd_dm_remove', { id: task.id, deleteFiles: false }),
+    onWithFiles: () => invoke('cmd_dm_remove', { id: task.id, deleteFiles: true }),
+  });
+}
+
+function promptClearFinished(onDone) {
+  const finishedCount = dmTasks.filter((t) => !['downloading', 'queued', 'paused'].includes(t.status)).length;
+  if (finishedCount === 0) return;
+  openDmDeleteModal({
+    title: 'Bersihkan Riwayat Unduhan',
+    desc: `Ada ${finishedCount} riwayat unduhan selesai/gagal/dibatalkan. Hapus dari daftar saja atau hapus bersama file-nya di disk?`,
+    onListOnly: async () => {
+      await invoke('cmd_dm_clear_finished', { deleteFiles: false });
+      if (onDone) onDone();
+    },
+    onWithFiles: async () => {
+      await invoke('cmd_dm_clear_finished', { deleteFiles: true });
+      if (onDone) onDone();
+    },
+  });
+}
+
 function renderDownloadsDashboard() {
   renderInternalPages();
   const tab = activeTab();
@@ -407,11 +453,11 @@ function renderDownloadsDashboard() {
         </div>
         <div class="dm-task-actions">
           ${task.status === 'downloading' ? `<button class="icon-btn" data-a="pause" title="Pause">${iconSvg('pause')}</button>` : ''}
-          ${task.status === 'paused' ? `<button class="icon-btn" data-a="resume" title="Resume">${iconSvg('play')}</button>` : ''}
+          ${['paused', 'failed', 'canceled'].includes(task.status) ? `<button class="icon-btn" data-a="resume" title="Lanjutkan / Resume">${iconSvg('play')}</button>` : ''}
           ${['downloading', 'paused', 'queued'].includes(task.status) ? `<button class="icon-btn" data-a="cancel" title="Cancel">${iconSvg('close')}</button>` : ''}
           ${task.status === 'completed' ? `<button class="icon-btn" data-a="open" title="Buka File">${iconSvg('file')}</button>` : ''}
           <button class="icon-btn" data-a="folder" title="Buka Folder">${iconSvg('folder')}</button>
-          <button class="icon-btn" data-a="remove" title="Hapus dari Daftar">${iconSvg('trash')}</button>
+          <button class="icon-btn" data-a="remove" title="Hapus Unduhan">${iconSvg('trash')}</button>
         </div>
       </div>
       <div class="dm-progress-track">
@@ -429,12 +475,12 @@ function renderDownloadsDashboard() {
     `;
 
     const bind = (sel, fn) => { const b = el.querySelector(sel); if (b) b.onclick = fn; };
-    bind('[data-a="pause"]', () => invoke('cmd_dm_pause', { id: task.id }));
-    bind('[data-a="resume"]', () => invoke('cmd_dm_resume', { id: task.id }));
-    bind('[data-a="cancel"]', () => invoke('cmd_dm_cancel', { id: task.id }));
+    bind('[data-a="pause"]', () => invoke('cmd_dm_pause', { id: task.id }).catch((e) => alert(String(e))));
+    bind('[data-a="resume"]', () => invoke('cmd_dm_resume', { id: task.id }).catch((e) => alert(String(e))));
+    bind('[data-a="cancel"]', () => invoke('cmd_dm_cancel', { id: task.id }).catch((e) => alert(String(e))));
     bind('[data-a="open"]', () => invoke('cmd_open_path', { path: task.save_path, revealInFolder: false }));
     bind('[data-a="folder"]', () => invoke('cmd_open_path', { path: task.save_path, revealInFolder: true }));
-    bind('[data-a="remove"]', () => invoke('cmd_dm_remove', { id: task.id }));
+    bind('[data-a="remove"]', () => promptRemoveTask(task));
     listEl.appendChild(el);
   }
 }
@@ -600,10 +646,7 @@ async function renderDownloadsPanel(body) {
     invoke('cmd_set_panel', { panel: null });
     invoke('cmd_new_tab', { url: DOWNLOADS_URL, incognito: false });
   };
-  $('btn-clear-dl').onclick = async () => {
-    await invoke('cmd_dm_clear_finished');
-    renderSidePanel();
-  };
+  $('btn-clear-dl').onclick = () => promptClearFinished(() => renderSidePanel());
 
   if (mediaList.length > 0) {
     const snifferEl = $('sniffer-list');
@@ -650,7 +693,9 @@ async function renderDownloadsPanel(body) {
   }
 
   for (const task of dmTasks) {
-    const pct = task.total_bytes > 0 ? Math.min(100, Math.round((task.downloaded_bytes / task.total_bytes) * 100)) : 0;
+    const pct = task.total_bytes > 0
+      ? Math.min(100, Math.round((task.downloaded_bytes / task.total_bytes) * 100))
+      : (task.status === 'completed' ? 100 : 0);
     const el = document.createElement('div');
     el.className = 'panel-list-item';
     el.innerHTML = `
@@ -658,10 +703,20 @@ async function renderDownloadsPanel(body) {
         <div class="panel-item-title">${escapeHtml(task.filename)}</div>
         <div class="panel-item-sub">${task.status.toUpperCase()} • ${pct}% • ${fmtBytes(task.speed_bps)}/s</div>
       </div>
-      <button class="icon-btn" data-act="folder" title="Show in folder">${iconSvg('folder')}</button>
+      <div style="display:flex;gap:2px;flex-shrink:0;">
+        ${task.status === 'downloading' ? `<button class="icon-btn" data-act="pause" title="Pause">${iconSvg('pause')}</button>` : ''}
+        ${['paused', 'failed', 'canceled'].includes(task.status) ? `<button class="icon-btn" data-act="resume" title="Lanjutkan / Resume">${iconSvg('play')}</button>` : ''}
+        <button class="icon-btn" data-act="folder" title="Buka Folder">${iconSvg('folder')}</button>
+        <button class="icon-btn" data-act="remove" title="Hapus Unduhan">${iconSvg('trash')}</button>
+      </div>
     `;
+    const pBtn = el.querySelector('[data-act="pause"]');
+    if (pBtn) pBtn.onclick = () => invoke('cmd_dm_pause', { id: task.id }).catch((e) => alert(String(e)));
+    const rBtn = el.querySelector('[data-act="resume"]');
+    if (rBtn) rBtn.onclick = () => invoke('cmd_dm_resume', { id: task.id }).catch((e) => alert(String(e)));
     el.querySelector('[data-act="folder"]').onclick = () =>
       invoke('cmd_open_path', { path: task.save_path, revealInFolder: true });
+    el.querySelector('[data-act="remove"]').onclick = () => promptRemoveTask(task);
     listEl.appendChild(el);
   }
 }
@@ -825,7 +880,7 @@ function renderSettingsPanel(body) {
             ? state.available_update.has_update
               ? `Versi baru ${escapeHtml(state.available_update.latest_version)} tersedia!`
               : `ViBrowse ${escapeHtml(state.available_update.current_version)} sudah versi terbaru.`
-            : 'Versi terpasang: V1.2.9'
+            : 'Versi terpasang: V1.2.10'
       }</div>
       <div class="panel-row">
         <button id="btn-settings-check-update" class="btn" style="flex:1;">Cek Update</button>
@@ -1103,7 +1158,7 @@ document.querySelectorAll('.dm-filter-btn').forEach((btn) => {
   };
 });
 
-$('dm-btn-clear-done').onclick = () => invoke('cmd_dm_clear_finished');
+$('dm-btn-clear-done').onclick = () => promptClearFinished();
 
 $('dm-add-form').onsubmit = async (e) => {
   e.preventDefault();
@@ -1222,6 +1277,13 @@ const SHORTCUTS = [
 ];
 
 window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    const modal = $('dm-delete-modal');
+    if (modal && !modal.classList.contains('hidden')) {
+      modal.classList.add('hidden');
+      return;
+    }
+  }
   const ctrl = e.ctrlKey || e.metaKey;
   const key = e.key.toLowerCase();
   const match = SHORTCUTS.find(([pred]) => pred(e, ctrl, key));

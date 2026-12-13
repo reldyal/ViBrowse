@@ -119,13 +119,16 @@ fn main() {
             let _ = panel_wv.hide();
 
             let app_resize = app.handle().clone();
-            window.on_window_event(move |event| {
-                if matches!(
-                    event,
-                    WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. }
-                ) {
+            window.on_window_event(move |event| match event {
+                WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => {
                     layout_webviews(&app_resize);
                 }
+                WindowEvent::CloseRequested { .. } | WindowEvent::Destroyed => {
+                    if let Some(state) = app_resize.try_state::<AppState>() {
+                        state.dm.persist_now();
+                    }
+                }
+                _ => {}
             });
 
             let initial_url = std::env::args().skip(1).find(|arg| {

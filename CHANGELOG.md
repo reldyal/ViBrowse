@@ -2,6 +2,21 @@
 
 Seluruh perubahan penting pada proyek **ViBrowse** dicatat di dokumen ini.
 
+## [V1.2.10] — Riwayat Download Persisten (Auto-Resume Torrent/Video/HTTP) & Opsi Hapus File
+
+### Fitur Baru & Perbaikan Bug
+- **Riwayat Download Persisten (Tidak Hilang Saat Browser Ditutup)**:
+  - Seluruh daftar unduhan kini tersimpan otomatis secara atomik ke `<app_data_dir>/downloads.json` (saat status berubah, berkala tiap 3 detik, dan saat aplikasi ditutup) sehingga riwayat unduhan tetap utuh saat ViBrowse dibuka kembali dan pengguna tahu file apa saja yang sudah pernah diunduh.
+  - Unduhan yang masih berjalan saat browser ditutup otomatis dipulihkan dalam status `Paused` agar dapat dilanjutkan kembali dengan 1 klik **Resume (▶)** tanpa membuat entri duplikat:
+    - **Torrent (`librqbit`)**: menyambung kembali di folder `ViBrowse Torrents` sambil memverifikasi blok yang sudah ada di disk.
+    - **Video (`yt-dlp`)**: melanjutkan file parsial menggunakan `--continue` dan kualitas/format asli.
+    - **HTTP / IDM**: melanjutkan dari offset byte file parsial di disk via header `Range: bytes=<offset>-`.
+- **Opsi Hapus Riwayat Unduhan (Hapus Daftar Saja vs Hapus Daftar & File)**:
+  - Menambahkan dialog konfirmasi saat menghapus item unduhan maupun membersihkan riwayat selesai (baik di halaman **Download Manager** maupun **Side Panel Downloads**) dengan pilihan **Hapus Daftar Saja**, **Hapus Daftar & File**, dan **Batal**.
+  - Penghapusan file torrent dilindungi dengan pelacakan daftar file relatif (`torrent_files`) & `session.delete(..., true)` agar hanya menghapus file/folder milik torrent terkait tanpa menyentuh folder `Downloads` atau torrent lain.
+
+---
+
 ## [V1.2.9] — Fix Verifikasi Loop Shopee & Fix Buffer/Cache YouTube Sering Ter-clear
 
 ### Perbaikan Bug
