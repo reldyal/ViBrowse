@@ -880,7 +880,7 @@ function renderSettingsPanel(body) {
             ? state.available_update.has_update
               ? `Versi baru ${escapeHtml(state.available_update.latest_version)} tersedia!`
               : `ViBrowse ${escapeHtml(state.available_update.current_version)} sudah versi terbaru.`
-            : 'Versi terpasang: V1.2.10'
+            : 'Versi terpasang: V1.2.11'
       }</div>
       <div class="panel-row">
         <button id="btn-settings-check-update" class="btn" style="flex:1;">Cek Update</button>
@@ -1125,7 +1125,7 @@ $('btn-update-install').onclick = () => invoke('cmd_install_update').catch((err)
 $('btn-update-release').onclick = () => {
   const url = state.available_update && state.available_update.release_url
     ? state.available_update.release_url
-    : 'https://github.com/fransetiaone/ViBrowse/releases/latest';
+    : 'https://github.com/vibrainstudioofficial/ViBrowse/releases/latest';
   invoke('cmd_new_tab', { url, incognito: false });
 };
 $('btn-update-close').onclick = () => invoke('cmd_dismiss_update_banner');

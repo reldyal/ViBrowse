@@ -3,7 +3,7 @@ use std::time::Duration;
 use tauri::{AppHandle, Manager};
 use tokio::io::AsyncWriteExt;
 
-pub const CURRENT_VERSION: &str = "V1.2.10";
+pub const CURRENT_VERSION: &str = "V1.2.11";
 const GITHUB_LATEST_URL: &str =
     "https://api.github.com/repos/vibrainstudioofficial/ViBrowse/releases/latest";
 const FALLBACK_MANIFEST_URL: &str = "https://browse.vibrain.id/version.json";
@@ -75,6 +75,23 @@ pub fn is_newer_version(latest: &str, current: &str) -> bool {
     parse_version_key(latest) > parse_version_key(current)
 }
 
+/// Ensures auto-update installers are only ever downloaded from official ViBrowse HTTPS origins.
+pub fn is_trusted_update_url(raw: &str) -> bool {
+    let Ok(parsed) = url::Url::parse(raw.trim()) else {
+        return false;
+    };
+    if parsed.scheme() != "https" {
+        return false;
+    }
+    let Some(host) = parsed.host_str().map(|h| h.to_ascii_lowercase()) else {
+        return false;
+    };
+    let path = parsed.path();
+    (host == "github.com"
+        && path.starts_with("/vibrainstudioofficial/ViBrowse/releases/download/"))
+        || (host == "browse.vibrain.id" && path.starts_with("/download/"))
+}
+
 fn pick_os_asset(assets: &[GhAsset]) -> Option<String> {
     #[cfg(target_os = "windows")]
     {
@@ -87,6 +104,7 @@ fn pick_os_asset(assets: &[GhAsset]) -> Option<String> {
                     .find(|a| a.name.to_lowercase().ends_with(".exe"))
             })
             .map(|a| a.browser_download_url.clone())
+            .filter(|u| is_trusted_update_url(u))
     }
     #[cfg(target_os = "linux")]
     {
@@ -99,6 +117,7 @@ fn pick_os_asset(assets: &[GhAsset]) -> Option<String> {
                     .find(|a| a.name.to_lowercase().ends_with(".rpm"))
             })
             .map(|a| a.browser_download_url.clone())
+            .filter(|u| is_trusted_update_url(u))
     }
     #[cfg(not(any(target_os = "windows", target_os = "linux")))]
     {
@@ -161,7 +180,8 @@ pub async fn check_for_update() -> Result<UpdateInfo, String> {
         manifest.windows_setup
     } else {
         manifest.linux_deb
-    };
+    }
+    .filter(|u| is_trusted_update_url(u));
 
     Ok(UpdateInfo {
         current_version: CURRENT_VERSION.to_string(),
@@ -179,6 +199,11 @@ pub async fn download_and_launch_update(
     app: AppHandle,
     download_url: String,
 ) -> Result<(), String> {
+    if !is_trusted_update_url(&download_url) {
+        return Err(
+            "URL pembaruan ditolak karena bukan berasal dari sumber resmi ViBrowse.".to_string(),
+        );
+    }
     let client = reqwest::Client::builder()
         .user_agent("ViBrowse-Updater/1.2a")
         .connect_timeout(Duration::from_secs(20))
@@ -245,4 +270,28 @@ pub async fn download_and_launch_update(
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn trusted_update_url_only_allows_official_origins() {
+        assert!(is_trusted_update_url(
+            "https://github.com/vibrainstudioofficial/ViBrowse/releases/download/V1.2.10/ViBrowse-V1.2.10-Setup.exe"
+        ));
+        assert!(is_trusted_update_url(
+            "https://browse.vibrain.id/download/ViBrowse-V1.2.10-Setup.exe"
+        ));
+        assert!(!is_trusted_update_url(
+            "http://github.com/vibrainstudioofficial/ViBrowse/releases/download/V1.2.10/Setup.exe"
+        ));
+        assert!(!is_trusted_update_url(
+            "https://evil.example.com/ViBrowse-Setup.exe"
+        ));
+        assert!(!is_trusted_update_url(
+            "https://github.com/otheruser/ViBrowse/releases/download/V1.2.10/Setup.exe"
+        ));
+    }
 }

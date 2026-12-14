@@ -265,17 +265,27 @@ pub fn cmd_search_omnibox(state: State<'_, AppState>, query: String) -> Vec<Omni
 
 #[tauri::command]
 pub fn cmd_open_path(path: String, reveal_in_folder: Option<bool>) -> Result<(), String> {
+    let trimmed = path.trim();
+    if trimmed.is_empty() {
+        return Err("Path file kosong".to_string());
+    }
+    let target_path = std::path::Path::new(trimmed);
+    if !target_path.exists() {
+        return Err("File atau folder tidak ditemukan di disk".to_string());
+    }
     let reveal = reveal_in_folder.unwrap_or(false);
     #[cfg(target_os = "windows")]
     {
         if reveal {
-            std::process::Command::new("explorer")
-                .args(["/select,", &path])
+            std::process::Command::new("explorer.exe")
+                .args(["/select,", trimmed])
                 .spawn()
                 .map_err(|e| e.to_string())?;
         } else {
-            std::process::Command::new("cmd")
-                .args(["/C", "start", "", &path])
+            // Invoke explorer.exe directly instead of `cmd /C start` so shell metacharacters
+            // (`&`, `|`, `^`, `%VAR%`) in downloaded filenames can never trigger command injection.
+            std::process::Command::new("explorer.exe")
+                .arg(trimmed)
                 .spawn()
                 .map_err(|e| e.to_string())?;
         }
@@ -283,13 +293,13 @@ pub fn cmd_open_path(path: String, reveal_in_folder: Option<bool>) -> Result<(),
     #[cfg(target_os = "linux")]
     {
         let target = if reveal {
-            std::path::Path::new(&path)
+            target_path
                 .parent()
                 .and_then(|p| p.to_str())
-                .unwrap_or(&path)
+                .unwrap_or(trimmed)
                 .to_string()
         } else {
-            path
+            trimmed.to_string()
         };
         std::process::Command::new("xdg-open")
             .arg(&target)

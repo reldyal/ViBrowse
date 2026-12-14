@@ -75,11 +75,16 @@ pub fn resolve_doh_template(mode: &str, custom_url: &str) -> Option<String> {
         "quad9" => Some("https://dns.quad9.net/dns-query".to_string()),
         "custom" => {
             let trimmed = custom_url.trim();
-            if trimmed.starts_with("https://") {
-                Some(trimmed.to_string())
-            } else {
-                None
+            let has_unsafe_chars = trimmed.chars().any(|c| {
+                c.is_whitespace() || c.is_control() || matches!(c, '"' | '\'' | '\\' | '`' | ';')
+            });
+            if has_unsafe_chars {
+                return None;
             }
+            url::Url::parse(trimmed)
+                .ok()
+                .filter(|u| u.scheme() == "https" && u.host_str().is_some())
+                .map(|u| u.to_string())
         }
         _ => None,
     }
@@ -594,4 +599,28 @@ pub fn detect_browser_bookmarks() -> Vec<DetectedBrowserBookmarks> {
         }
     }
     found
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn doh_template_rejects_flag_injection() {
+        assert_eq!(
+            resolve_doh_template("custom", "https://dns.nextdns.io/abc123"),
+            Some("https://dns.nextdns.io/abc123".to_string())
+        );
+        assert_eq!(
+            resolve_doh_template(
+                "custom",
+                "https://dns.nextdns.io/abc\" --disable-web-security"
+            ),
+            None
+        );
+        assert_eq!(
+            resolve_doh_template("custom", "http://dns.example.com/dns-query"),
+            None
+        );
+    }
 }

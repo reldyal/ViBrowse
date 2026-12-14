@@ -713,7 +713,6 @@ impl DownloadManager {
                     "--continue".into(),
                     "--no-playlist".into(),
                     "--windows-filenames".into(),
-                    "--no-check-certificates".into(),
                     "--newline".into(),
                     "--progress".into(),
                     "--retries".into(),

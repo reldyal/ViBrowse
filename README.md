@@ -21,7 +21,7 @@
   </table>
   <p><strong>Browser Desktop Modern yang Ultra-Ringan (~2.45 MB), Hemat RAM, &amp; Kompatibel Setara Google Chrome</strong></p>
   <p>
-    <a href="https://browse.vibrain.id"><img src="https://img.shields.io/badge/Release-V1.2.10-2563eb?style=for-the-badge" alt="Version V1.2.10" /></a>
+    <a href="https://browse.vibrain.id"><img src="https://img.shields.io/badge/Release-V1.2.11-2563eb?style=for-the-badge" alt="Version V1.2.11" /></a>
     <img src="https://img.shields.io/badge/Built%20With-Rust%20%2B%20Tauri%20v2-f97316?style=for-the-badge" alt="Rust + Tauri v2" />
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-10b981?style=for-the-badge" alt="GPL-3.0 License" /></a>
   </p>
@@ -52,17 +52,17 @@
 
 ---
 
-## Unduh Rilis Resmi (V1.2.10)
+## Unduh Rilis Resmi (V1.2.11)
 
 Unduh langsung lewat **[GitHub Releases](https://github.com/vibrainstudioofficial/ViBrowse/releases/latest)** atau melalui **[Website Resmi](https://browse.vibrain.id/#unduh)**:
 
 | Platform | Paket | Ukuran | Tautan Unduh |
 | --- | --- | --- | --- |
-| **Windows 10 / 11 (x64)** | `ViBrowse-V1.2.10-Setup.exe` | **2.83 MB** | [GitHub Releases](https://github.com/vibrainstudioofficial/ViBrowse/releases/download/V1.2.10/ViBrowse-V1.2.10-Setup.exe) |
-| **Windows 10 / 11 (x64)** | `ViBrowse-V1.2.10-Portable.zip` | **3.39 MB** | [GitHub Releases](https://github.com/vibrainstudioofficial/ViBrowse/releases/download/V1.2.10/ViBrowse-V1.2.10-Portable.zip) |
-| **Linux Debian / Ubuntu (x64)** | `ViBrowse-V1.2.10-linux-amd64.deb` | **2.8 MB** | [GitHub Releases](https://github.com/vibrainstudioofficial/ViBrowse/releases/download/V1.2.10/ViBrowse-V1.2.10-linux-amd64.deb) |
-| **Linux Fedora / RHEL (x64)** | `ViBrowse-V1.2.10-linux-x86_64.rpm` | **3.0 MB** | [GitHub Releases](https://github.com/vibrainstudioofficial/ViBrowse/releases/download/V1.2.10/ViBrowse-V1.2.10-linux-x86_64.rpm) |
-| **Source Code (Compile Sendiri)** | `ViBrowse-V1.2.10-source.zip` | **206 KB** | [GitHub Releases](https://github.com/vibrainstudioofficial/ViBrowse/releases/download/V1.2.10/ViBrowse-V1.2.10-source.zip) |
+| **Windows 10 / 11 (x64)** | `ViBrowse-V1.2.11-Setup.exe` | **2.83 MB** | [GitHub Releases](https://github.com/vibrainstudioofficial/ViBrowse/releases/download/V1.2.11/ViBrowse-V1.2.11-Setup.exe) |
+| **Windows 10 / 11 (x64)** | `ViBrowse-V1.2.11-Portable.zip` | **3.39 MB** | [GitHub Releases](https://github.com/vibrainstudioofficial/ViBrowse/releases/download/V1.2.11/ViBrowse-V1.2.11-Portable.zip) |
+| **Linux Debian / Ubuntu (x64)** | `ViBrowse-V1.2.11-linux-amd64.deb` | **2.8 MB** | [GitHub Releases](https://github.com/vibrainstudioofficial/ViBrowse/releases/download/V1.2.11/ViBrowse-V1.2.11-linux-amd64.deb) |
+| **Linux Fedora / RHEL (x64)** | `ViBrowse-V1.2.11-linux-x86_64.rpm` | **3.0 MB** | [GitHub Releases](https://github.com/vibrainstudioofficial/ViBrowse/releases/download/V1.2.11/ViBrowse-V1.2.11-linux-x86_64.rpm) |
+| **Source Code (Compile Sendiri)** | `ViBrowse-V1.2.11-source.zip` | **207 KB** | [GitHub Releases](https://github.com/vibrainstudioofficial/ViBrowse/releases/download/V1.2.11/ViBrowse-V1.2.11-source.zip) |
 
 ---
 
@@ -70,7 +70,10 @@ Unduh langsung lewat **[GitHub Releases](https://github.com/vibrainstudioofficia
 
 Seluruh riwayat lengkap tersedia di [**CHANGELOG.md**](CHANGELOG.md):
 
-### `V1.2.10` (Terbaru)
+### `V1.2.11` (Terbaru)
+- **Security Hardening (Zero UX Impact)**: Mengganti `cmd /C start` menjadi `explorer.exe` langsung pada fitur Buka File, validasi origin HTTPS resmi pada Auto-Update, mengaktifkan Content Security Policy (CSP) ketat pada UI, sanitasi URL Custom DNS (DoH) dari injeksi flag, serta mengaktifkan kembali verifikasi sertifikat TLS `yt-dlp`.
+
+### `V1.2.10`
 - **Riwayat Download Persisten & Resume Setelah Restart**: Daftar unduhan kini tersimpan otomatis ke disk (`downloads.json`) sehingga tidak hilang saat aplikasi ditutup; unduhan Torrent (`librqbit`), Video (`yt-dlp --continue`), dan HTTP (`Range`) dapat langsung dilanjutkan kembali dari posisi terakhir.
 - **Opsi Hapus Daftar Saja vs Hapus Daftar & File**: Modal konfirmasi di Download Manager & Side Panel saat menghapus item atau membersihkan riwayat selesai, dengan proteksi agar penghapusan file torrent tidak menyentuh folder torrent lain.
 

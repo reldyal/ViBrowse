@@ -2,6 +2,16 @@
 
 Seluruh perubahan penting pada proyek **ViBrowse** dicatat di dokumen ini.
 
+## [V1.2.11] — Security Hardening (CSP, Validasi Auto-Update, Sanitasi DoH, & Buka File Aman)
+
+### Peningkatan Keamanan
+- **Proteksi Buka File di Windows (`cmd_open_path`)**: Mengganti pemanggilan `cmd /C start` dengan `explorer.exe` langsung beserta validasi keberadaan file lokal agar nama file unduhan dengan metakarakter shell (`&`, `|`, `^`, `%VAR%`) tidak berisiko memicu command injection.
+- **Validasi Origin Resmi Auto-Update**: Menambahkan whitelist ketat `is_trusted_update_url()` sehingga installer pembaruan hanya dapat diunduh lewat HTTPS dari `github.com/vibrainstudioofficial/ViBrowse/releases/download/` atau `browse.vibrain.id/download/`.
+- **Content Security Policy (CSP) Ketat**: Mengaktifkan CSP pada webview UI chrome & panel (`default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:`).
+- **Sanitasi Custom DNS (DoH) & Verifikasi TLS `yt-dlp`**: Memvalidasi `custom_dns_url` dengan `url::Url::parse` serta menolak spasi/tanda kutip/karakter kontrol agar tidak bisa menyisipkan flag Chromium ke `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`, menghapus `--no-check-certificates` pada `yt-dlp`, serta memperbarui fallback URL rilis di UI ke repositori resmi `vibrainstudioofficial/ViBrowse`.
+
+---
+
 ## [V1.2.10] — Riwayat Download Persisten (Auto-Resume Torrent/Video/HTTP) & Opsi Hapus File
 
 ### Fitur Baru & Perbaikan Bug
