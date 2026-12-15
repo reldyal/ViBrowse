@@ -237,7 +237,9 @@ pub fn cmd_export_bookmarks_html(state: State<'_, AppState>) -> String {
 }
 
 #[tauri::command]
-pub fn cmd_restart_app(app: AppHandle) {
+pub fn cmd_restart_app(app: AppHandle, state: State<'_, AppState>) {
+    state.dm.persist_now();
+    state.single_instance.release();
     app.restart();
 }
 

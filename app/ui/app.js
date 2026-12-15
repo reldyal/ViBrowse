@@ -390,9 +390,23 @@ function promptClearFinished(onDone) {
   });
 }
 
+let lastRenderedInternalUrl = null;
+
 function renderDownloadsDashboard() {
   renderInternalPages();
   const tab = activeTab();
+  const curUrl = tab ? tab.url : null;
+  if (curUrl === DOWNLOADS_URL && lastRenderedInternalUrl !== DOWNLOADS_URL) {
+    lastRenderedInternalUrl = DOWNLOADS_URL;
+    invoke('cmd_dm_list').then((list) => {
+      if (Array.isArray(list)) {
+        dmTasks = list;
+        renderDownloadsDashboard();
+      }
+    }).catch(() => {});
+  } else if (curUrl !== DOWNLOADS_URL) {
+    lastRenderedInternalUrl = curUrl;
+  }
   if (!tab || tab.url !== DOWNLOADS_URL) return;
 
   const badges = $('dm-engine-badges');
@@ -880,7 +894,7 @@ function renderSettingsPanel(body) {
             ? state.available_update.has_update
               ? `Versi baru ${escapeHtml(state.available_update.latest_version)} tersedia!`
               : `ViBrowse ${escapeHtml(state.available_update.current_version)} sudah versi terbaru.`
-            : 'Versi terpasang: V1.2.11'
+            : 'Versi terpasang: V1.2.12'
       }</div>
       <div class="panel-row">
         <button id="btn-settings-check-update" class="btn" style="flex:1;">Cek Update</button>

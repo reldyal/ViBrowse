@@ -1,3 +1,4 @@
+use crate::downloader::DownloadTaskDto;
 use crate::util::now_iso;
 use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
@@ -144,6 +145,7 @@ impl Storage {
             "
             PRAGMA journal_mode = WAL;
             PRAGMA synchronous = NORMAL;
+            PRAGMA busy_timeout = 5000;
 
             CREATE TABLE IF NOT EXISTS bookmarks (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -164,6 +166,12 @@ impl Storage {
             CREATE TABLE IF NOT EXISTS settings (
                 key TEXT PRIMARY KEY,
                 value TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS downloads (
+                id TEXT PRIMARY KEY,
+                sort_order INTEGER NOT NULL,
+                payload TEXT NOT NULL
             );
             ",
         )
@@ -446,6 +454,43 @@ impl Storage {
         )
         .map_err(|e| e.to_string())?;
         Ok(())
+    }
+
+    // ---- Downloads (ACID SQLite WAL persistence) ----
+
+    pub fn load_downloads(&self) -> Vec<DownloadTaskDto> {
+        let conn = self.conn.lock().unwrap();
+        let Ok(mut stmt) = conn.prepare("SELECT payload FROM downloads ORDER BY sort_order ASC")
+        else {
+            return Vec::new();
+        };
+        stmt.query_map([], |row| row.get::<_, String>(0))
+            .map(|rows| {
+                rows.filter_map(|r| r.ok())
+                    .filter_map(|json| serde_json::from_str::<DownloadTaskDto>(&json).ok())
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    pub fn save_downloads(&self, tasks: &[DownloadTaskDto]) {
+        let mut conn = self.conn.lock().unwrap();
+        let Ok(tx) = conn.transaction() else {
+            return;
+        };
+        if tx.execute("DELETE FROM downloads", []).is_err() {
+            return;
+        }
+        if let Ok(mut stmt) =
+            tx.prepare("INSERT INTO downloads (id, sort_order, payload) VALUES (?1, ?2, ?3)")
+        {
+            for (idx, task) in tasks.iter().enumerate() {
+                if let Ok(json) = serde_json::to_string(task) {
+                    let _ = stmt.execute(params![task.id, idx as i64, json]);
+                }
+            }
+        }
+        let _ = tx.commit();
     }
 }
 

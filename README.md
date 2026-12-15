@@ -21,7 +21,7 @@
   </table>
   <p><strong>Browser Desktop Modern yang Ultra-Ringan (~2.45 MB), Hemat RAM, &amp; Kompatibel Setara Google Chrome</strong></p>
   <p>
-    <a href="https://browse.vibrain.id"><img src="https://img.shields.io/badge/Release-V1.2.11-2563eb?style=for-the-badge" alt="Version V1.2.11" /></a>
+    <a href="https://browse.vibrain.id"><img src="https://img.shields.io/badge/Release-V1.2.12-2563eb?style=for-the-badge" alt="Version V1.2.12" /></a>
     <img src="https://img.shields.io/badge/Built%20With-Rust%20%2B%20Tauri%20v2-f97316?style=for-the-badge" alt="Rust + Tauri v2" />
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-10b981?style=for-the-badge" alt="GPL-3.0 License" /></a>
   </p>
@@ -52,17 +52,17 @@
 
 ---
 
-## Unduh Rilis Resmi (V1.2.11)
+## Unduh Rilis Resmi (V1.2.12)
 
 Unduh langsung lewat **[GitHub Releases](https://github.com/vibrainstudioofficial/ViBrowse/releases/latest)** atau melalui **[Website Resmi](https://browse.vibrain.id/#unduh)**:
 
 | Platform | Paket | Ukuran | Tautan Unduh |
 | --- | --- | --- | --- |
-| **Windows 10 / 11 (x64)** | `ViBrowse-V1.2.11-Setup.exe` | **2.83 MB** | [GitHub Releases](https://github.com/vibrainstudioofficial/ViBrowse/releases/download/V1.2.11/ViBrowse-V1.2.11-Setup.exe) |
-| **Windows 10 / 11 (x64)** | `ViBrowse-V1.2.11-Portable.zip` | **3.39 MB** | [GitHub Releases](https://github.com/vibrainstudioofficial/ViBrowse/releases/download/V1.2.11/ViBrowse-V1.2.11-Portable.zip) |
-| **Linux Debian / Ubuntu (x64)** | `ViBrowse-V1.2.11-linux-amd64.deb` | **2.8 MB** | [GitHub Releases](https://github.com/vibrainstudioofficial/ViBrowse/releases/download/V1.2.11/ViBrowse-V1.2.11-linux-amd64.deb) |
-| **Linux Fedora / RHEL (x64)** | `ViBrowse-V1.2.11-linux-x86_64.rpm` | **3.0 MB** | [GitHub Releases](https://github.com/vibrainstudioofficial/ViBrowse/releases/download/V1.2.11/ViBrowse-V1.2.11-linux-x86_64.rpm) |
-| **Source Code (Compile Sendiri)** | `ViBrowse-V1.2.11-source.zip` | **207 KB** | [GitHub Releases](https://github.com/vibrainstudioofficial/ViBrowse/releases/download/V1.2.11/ViBrowse-V1.2.11-source.zip) |
+| **Windows 10 / 11 (x64)** | `ViBrowse-V1.2.12-Setup.exe` | **2.84 MB** | [GitHub Releases](https://github.com/vibrainstudioofficial/ViBrowse/releases/download/V1.2.12/ViBrowse-V1.2.12-Setup.exe) |
+| **Windows 10 / 11 (x64)** | `ViBrowse-V1.2.12-Portable.zip` | **3.40 MB** | [GitHub Releases](https://github.com/vibrainstudioofficial/ViBrowse/releases/download/V1.2.12/ViBrowse-V1.2.12-Portable.zip) |
+| **Linux Debian / Ubuntu (x64)** | `ViBrowse-V1.2.12-linux-amd64.deb` | **2.8 MB** | [GitHub Releases](https://github.com/vibrainstudioofficial/ViBrowse/releases/download/V1.2.12/ViBrowse-V1.2.12-linux-amd64.deb) |
+| **Linux Fedora / RHEL (x64)** | `ViBrowse-V1.2.12-linux-x86_64.rpm` | **3.0 MB** | [GitHub Releases](https://github.com/vibrainstudioofficial/ViBrowse/releases/download/V1.2.12/ViBrowse-V1.2.12-linux-x86_64.rpm) |
+| **Source Code (Compile Sendiri)** | `ViBrowse-V1.2.12-source.zip` | **213 KB** | [GitHub Releases](https://github.com/vibrainstudioofficial/ViBrowse/releases/download/V1.2.12/ViBrowse-V1.2.12-source.zip) |
 
 ---
 
@@ -70,7 +70,11 @@ Unduh langsung lewat **[GitHub Releases](https://github.com/vibrainstudioofficia
 
 Seluruh riwayat lengkap tersedia di [**CHANGELOG.md**](CHANGELOG.md):
 
-### `V1.2.11` (Terbaru)
+### `V1.2.12` (Terbaru)
+- **Single-Instance Guard & Fix Keyboard Jam**: Mencegah terbukanya 2 proses ViBrowse terpisah (penyebab keyboard macet di WebView2 & data tidak sinkron) dengan kernel lock + IPC handoff otomatis ke jendela utama + pemulihan fokus webview aktif.
+- **Manajemen Download Konsisten (SQLite WAL)**: Migrasi penyimpanan download ke SQLite WAL transaksional (auto-migrasi dari `downloads.json`), perbaikan tombol Resume/Retry pada task gagal, deduplikasi unduhan HTTP/Video/Torrent, & sinkronisasi otomatis dashboard Download Manager.
+
+### `V1.2.11`
 - **Security Hardening (Zero UX Impact)**: Mengganti `cmd /C start` menjadi `explorer.exe` langsung pada fitur Buka File, validasi origin HTTPS resmi pada Auto-Update, mengaktifkan Content Security Policy (CSP) ketat pada UI, sanitasi URL Custom DNS (DoH) dari injeksi flag, serta mengaktifkan kembali verifikasi sertifikat TLS `yt-dlp`.
 
 ### `V1.2.10`

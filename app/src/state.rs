@@ -1,11 +1,12 @@
 use crate::adblock::{AdBlocker, AdblockStatusDto};
 use crate::downloader::{DetectedMedia, DownloadManager};
+use crate::single_instance::SingleInstanceGuard;
 use crate::storage::{BrowserSettings, Storage};
 use crate::updater::UpdateInfo;
 use crate::util::extract_host;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 pub const NEWTAB_URL: &str = "vibrowse://newtab";
@@ -139,14 +140,20 @@ impl InnerState {
 
 pub struct AppState {
     pub inner: Mutex<InnerState>,
-    pub storage: Storage,
+    pub storage: Arc<Storage>,
     pub adblock: AdBlocker,
     pub dm: DownloadManager,
+    pub single_instance: SingleInstanceGuard,
     pub app_data_dir: PathBuf,
 }
 
 impl AppState {
-    pub fn new(storage: Storage, app_data_dir: PathBuf) -> Self {
+    pub fn new(
+        storage: Storage,
+        app_data_dir: PathBuf,
+        single_instance: SingleInstanceGuard,
+    ) -> Self {
+        let storage = Arc::new(storage);
         let settings = storage.load_settings();
         let is_default = crate::default_browser::is_default_browser();
         let show_banner = settings.check_default_browser && !is_default;
@@ -165,9 +172,10 @@ impl AppState {
                 update_downloading: false,
                 update_progress: 0,
             }),
+            dm: DownloadManager::new(app_data_dir.clone(), storage.clone()),
             storage,
             adblock: AdBlocker::new(app_data_dir.clone()),
-            dm: DownloadManager::new(app_data_dir.clone()),
+            single_instance,
             app_data_dir,
         }
     }

@@ -4,15 +4,17 @@ mod adblock;
 mod commands;
 mod default_browser;
 mod downloader;
+mod single_instance;
 mod state;
 mod storage;
 mod tabs;
 mod updater;
 mod util;
 
+use single_instance::{acquire_or_forward, AcquireOutcome};
 use state::AppState;
 use storage::Storage;
-use tabs::{create_tab, layout_webviews, start_tab_sleeper_loop};
+use tabs::{create_tab, focus_active_webview, layout_webviews, start_tab_sleeper_loop};
 use tauri::webview::WebviewBuilder;
 use tauri::window::WindowBuilder;
 use tauri::{LogicalPosition, LogicalSize, Manager, WebviewUrl, WindowEvent};
@@ -45,7 +47,35 @@ fn apply_windows_doh_from_settings() {
     }
 }
 
+fn resolve_app_data_dir() -> std::path::PathBuf {
+    dirs::data_dir()
+        .map(|d| d.join("com.vibrowse.browser"))
+        .unwrap_or_else(|| std::env::temp_dir().join("vibrowse"))
+}
+
+fn find_initial_url_arg() -> Option<String> {
+    std::env::args().skip(1).find(|arg| {
+        let lower = arg.to_lowercase();
+        lower.starts_with("http://")
+            || lower.starts_with("https://")
+            || lower.starts_with("magnet:")
+            || lower.ends_with(".html")
+            || lower.ends_with(".htm")
+    })
+}
+
 fn main() {
+    let initial_url = find_initial_url_arg();
+    let pre_data_dir = resolve_app_data_dir();
+
+    // Enforce single ViBrowse instance BEFORE creating WebView2 / opening SQLite.
+    // Second launches hand off their URL & focus the running window cleanly, preventing
+    // WebView2 multi-process keyboard jams and conflicting download databases.
+    let single_guard = match acquire_or_forward(&pre_data_dir, initial_url.as_deref()) {
+        AcquireOutcome::Primary(guard) => guard,
+        AcquireOutcome::ForwardedToExisting => return,
+    };
+
     #[cfg(target_os = "windows")]
     apply_windows_doh_from_settings();
 
@@ -57,16 +87,22 @@ fn main() {
         }
     }
 
+    let mut single_guard_slot = Some(single_guard);
+
     tauri::Builder::default()
-        .setup(|app| {
+        .setup(move |app| {
             let data_dir = app
                 .path()
                 .app_data_dir()
-                .unwrap_or_else(|_| std::env::temp_dir().join("vibrowse"));
+                .unwrap_or_else(|_| pre_data_dir.clone());
             let db_path = data_dir.join("vibrowse.db");
             let storage =
                 Storage::open(db_path).expect("Failed to initialize ViBrowse SQLite database");
-            app.manage(AppState::new(storage, data_dir));
+            let guard = single_guard_slot
+                .take()
+                .expect("SingleInstanceGuard already consumed");
+            guard.start_listener(app.handle().clone());
+            app.manage(AppState::new(storage, data_dir, guard));
 
             let init_w = 1180.0;
             let init_h = 680.0;
@@ -123,6 +159,9 @@ fn main() {
                 WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => {
                     layout_webviews(&app_resize);
                 }
+                WindowEvent::Focused(true) => {
+                    focus_active_webview(&app_resize);
+                }
                 WindowEvent::CloseRequested { .. } | WindowEvent::Destroyed => {
                     if let Some(state) = app_resize.try_state::<AppState>() {
                         state.dm.persist_now();
@@ -131,14 +170,21 @@ fn main() {
                 _ => {}
             });
 
-            let initial_url = std::env::args().skip(1).find(|arg| {
-                let lower = arg.to_lowercase();
-                lower.starts_with("http://")
-                    || lower.starts_with("https://")
-                    || lower.ends_with(".html")
-                    || lower.ends_with(".htm")
-            });
-            let _ = create_tab(app.handle(), initial_url, false, true);
+            if let Some(url) = initial_url {
+                if url.to_lowercase().starts_with("magnet:") {
+                    let _ = create_tab(app.handle(), Some(state::DOWNLOADS_URL.to_string()), false, true);
+                    let app_mag = app.handle().clone();
+                    tauri::async_runtime::spawn(async move {
+                        if let Some(state) = app_mag.try_state::<AppState>() {
+                            let _ = state.dm.start_torrent_download(app_mag.clone(), url).await;
+                        }
+                    });
+                } else {
+                    let _ = create_tab(app.handle(), Some(url), false, true);
+                }
+            } else {
+                let _ = create_tab(app.handle(), None, false, true);
+            }
             start_tab_sleeper_loop(app.handle().clone());
             tauri::async_runtime::spawn_blocking(default_browser::register_browser);
 

@@ -1,3 +1,4 @@
+use crate::storage::Storage;
 use crate::util::{now_iso, short_id};
 use librqbit::api::TorrentIdOrHash;
 use librqbit::{AddTorrent, AddTorrentOptions, AddTorrentResponse, ManagedTorrent, Session};
@@ -116,19 +117,14 @@ pub struct DownloadManager {
     torrent_session: Arc<AsyncMutex<Option<Arc<Session>>>>,
     bin_dir: PathBuf,
     download_dir: PathBuf,
-    store_path: PathBuf,
+    storage: Arc<Storage>,
+    persist_lock: Mutex<()>,
     last_persist: Mutex<Instant>,
 }
 
 const MAX_PERSISTED_TASKS: usize = 500;
 
-fn load_persisted_tasks(store_path: &Path) -> Vec<DownloadTaskDto> {
-    let Ok(raw) = std::fs::read_to_string(store_path) else {
-        return Vec::new();
-    };
-    let Ok(mut list) = serde_json::from_str::<Vec<DownloadTaskDto>>(&raw) else {
-        return Vec::new();
-    };
+fn normalize_loaded_tasks(mut list: Vec<DownloadTaskDto>) -> Vec<DownloadTaskDto> {
     for task in &mut list {
         if matches!(task.status, TaskStatus::Downloading | TaskStatus::Queued) {
             task.status = TaskStatus::Paused;
@@ -137,6 +133,17 @@ fn load_persisted_tasks(store_path: &Path) -> Vec<DownloadTaskDto> {
         task.upload_speed_bps = 0;
         task.eta_secs = 0;
         task.peers = 0;
+        if task.kind == "http" && task.status == TaskStatus::Paused && !task.save_path.is_empty() {
+            let p = Path::new(&task.save_path);
+            if p.is_file() {
+                if let Ok(meta) = std::fs::metadata(p) {
+                    let disk_len = meta.len();
+                    if disk_len > 0 && (task.total_bytes == 0 || disk_len <= task.total_bytes) {
+                        task.downloaded_bytes = disk_len;
+                    }
+                }
+            }
+        }
     }
     if list.len() > MAX_PERSISTED_TASKS {
         list.truncate(MAX_PERSISTED_TASKS);
@@ -144,27 +151,14 @@ fn load_persisted_tasks(store_path: &Path) -> Vec<DownloadTaskDto> {
     list
 }
 
-fn save_persisted_tasks(store_path: &Path, tasks: &[DownloadTaskDto]) {
-    if let Some(parent) = store_path.parent() {
-        let _ = std::fs::create_dir_all(parent);
-    }
-    let slice = if tasks.len() > MAX_PERSISTED_TASKS {
-        &tasks[..MAX_PERSISTED_TASKS]
-    } else {
-        tasks
+fn load_legacy_json_tasks(store_path: &Path) -> Vec<DownloadTaskDto> {
+    let Ok(raw) = std::fs::read_to_string(store_path) else {
+        return Vec::new();
     };
-    let Ok(json) = serde_json::to_string_pretty(slice) else {
-        return;
+    let Ok(list) = serde_json::from_str::<Vec<DownloadTaskDto>>(&raw) else {
+        return Vec::new();
     };
-    let tmp_path = store_path.with_extension("json.tmp");
-    if std::fs::write(&tmp_path, &json).is_ok() {
-        if std::fs::rename(&tmp_path, store_path).is_err() {
-            let _ = std::fs::write(store_path, &json);
-            let _ = std::fs::remove_file(&tmp_path);
-        }
-    } else {
-        let _ = std::fs::write(store_path, &json);
-    }
+    normalize_loaded_tasks(list)
 }
 
 /// Safely removes downloaded file(s) for a task without ever touching `download_dir`
@@ -306,11 +300,17 @@ async fn kill_process_tree(child: &mut tokio::process::Child) {
 }
 
 impl DownloadManager {
-    pub fn new(app_data_dir: PathBuf) -> Self {
+    pub fn new(app_data_dir: PathBuf, storage: Arc<Storage>) -> Self {
         let bin_dir = app_data_dir.join("bin");
         let _ = std::fs::create_dir_all(&bin_dir);
-        let store_path = app_data_dir.join("downloads.json");
-        let initial_tasks = load_persisted_tasks(&store_path);
+        let legacy_json = app_data_dir.join("downloads.json");
+        let mut initial_tasks = normalize_loaded_tasks(storage.load_downloads());
+        if initial_tasks.is_empty() && legacy_json.is_file() {
+            initial_tasks = load_legacy_json_tasks(&legacy_json);
+            if !initial_tasks.is_empty() {
+                storage.save_downloads(&initial_tasks);
+            }
+        }
         let download_dir =
             dirs::download_dir().unwrap_or_else(|| std::env::current_dir().unwrap_or_default());
         let client = Client::builder()
@@ -326,7 +326,8 @@ impl DownloadManager {
             torrent_session: Arc::new(AsyncMutex::new(None)),
             bin_dir,
             download_dir,
-            store_path,
+            storage,
+            persist_lock: Mutex::new(()),
             last_persist: Mutex::new(Instant::now()),
         }
     }
@@ -336,8 +337,13 @@ impl DownloadManager {
     }
 
     pub fn persist_now(&self) {
-        let snapshot = self.tasks.lock().unwrap().clone();
-        save_persisted_tasks(&self.store_path, &snapshot);
+        // Serialize persistence so concurrent progress ticks & status transitions never race.
+        let _guard = self.persist_lock.lock().unwrap();
+        let mut snapshot = self.tasks.lock().unwrap().clone();
+        if snapshot.len() > MAX_PERSISTED_TASKS {
+            snapshot.truncate(MAX_PERSISTED_TASKS);
+        }
+        self.storage.save_downloads(&snapshot);
         *self.last_persist.lock().unwrap() = Instant::now();
     }
 
@@ -502,11 +508,33 @@ impl DownloadManager {
         connections: u32,
         custom_filename: Option<String>,
     ) -> Result<String, String> {
+        let trimmed = url.trim().to_string();
+        // Deduplicate active/paused HTTP downloads for the same URL
+        let existing_match = {
+            let list = self.tasks.lock().unwrap();
+            list.iter()
+                .find(|t| {
+                    t.kind == "http"
+                        && t.url == trimmed
+                        && matches!(
+                            t.status,
+                            TaskStatus::Downloading | TaskStatus::Queued | TaskStatus::Paused
+                        )
+                })
+                .map(|t| (t.id.clone(), t.status))
+        };
+        if let Some((existing_id, status)) = existing_match {
+            if status == TaskStatus::Paused {
+                self.resume_task(app, &existing_id).await?;
+            }
+            return Ok(existing_id);
+        }
+
         let id = short_id();
         let conn_count = connections.clamp(1, 16);
         let initial_name = custom_filename
             .filter(|s| !s.trim().is_empty())
-            .unwrap_or_else(|| infer_filename_from_url(&url));
+            .unwrap_or_else(|| infer_filename_from_url(&trimmed));
         let save_path = unique_path(&self.download_dir, &initial_name);
         let filename = save_path
             .file_name()
@@ -518,7 +546,7 @@ impl DownloadManager {
             id.clone(),
             "http",
             filename,
-            url.clone(),
+            trimmed.clone(),
             save_path.to_string_lossy().to_string(),
             TaskStatus::Queued,
             conn_count,
@@ -528,12 +556,13 @@ impl DownloadManager {
 
         let client = self.client.clone();
         let tasks = self.tasks.clone();
+        let controls = self.controls.clone();
         let task_id = id.clone();
 
         tauri::async_runtime::spawn(async move {
             run_http_task(
-                app, client, tasks, task_id, url, save_path, conn_count, false, paused, canceled,
-                notify,
+                app, client, tasks, controls, task_id, trimmed, save_path, conn_count, false,
+                paused, canceled, notify,
             )
             .await;
         });
@@ -557,6 +586,28 @@ impl DownloadManager {
             .any(|ext| path_no_q.ends_with(ext))
         {
             return self.start_http_download(app, url, 8, None).await;
+        }
+
+        // Deduplicate active/paused video downloads for the same URL + quality
+        let existing_match = {
+            let list = self.tasks.lock().unwrap();
+            list.iter()
+                .find(|t| {
+                    t.kind == "video"
+                        && t.url == url
+                        && (t.quality_key == quality || t.quality_key.is_empty())
+                        && matches!(
+                            t.status,
+                            TaskStatus::Downloading | TaskStatus::Queued | TaskStatus::Paused
+                        )
+                })
+                .map(|t| (t.id.clone(), t.status))
+        };
+        if let Some((existing_id, status)) = existing_match {
+            if status == TaskStatus::Paused {
+                self.resume_task(app, &existing_id).await?;
+            }
+            return Ok(existing_id);
         }
 
         let id = short_id();
@@ -661,6 +712,7 @@ impl DownloadManager {
         notify: Arc<Notify>,
     ) {
         let tasks = self.tasks.clone();
+        let controls = self.controls.clone();
         let download_dir = self.download_dir.clone();
         let has_ffmpeg = ffmpeg_path.is_some();
 
@@ -1017,6 +1069,7 @@ impl DownloadManager {
                     }
                 });
             }
+            controls.lock().unwrap().remove(&task_id);
             Self::emit_dm_and_persist(&app);
         });
     }
@@ -1138,6 +1191,7 @@ impl DownloadManager {
         };
 
         let tasks = self.tasks.clone();
+        let controls = self.controls.clone();
         let task_id = id.clone();
 
         tauri::async_runtime::spawn(async move {
@@ -1235,8 +1289,22 @@ impl DownloadManager {
                     Self::emit_dm(&app);
                 }
 
-                if stats.finished {
+                if stats.finished || stats.error.is_some() {
                     break;
+                }
+            }
+            if !canceled.load(Ordering::Relaxed) {
+                // Remove dead worker handle on error so Resume/Retry cleanly re-attaches;
+                // keep torrent_id on Completed so Remove+Files can still use session.delete.
+                let is_failed = tasks
+                    .lock()
+                    .unwrap()
+                    .iter()
+                    .find(|t| t.id == task_id)
+                    .map(|t| t.status == TaskStatus::Failed)
+                    .unwrap_or(false);
+                if is_failed {
+                    controls.lock().unwrap().remove(&task_id);
                 }
             }
         });
@@ -1399,12 +1467,13 @@ impl DownloadManager {
                 Self::emit_dm_and_persist(&app);
                 let client = self.client.clone();
                 let tasks = self.tasks.clone();
+                let controls = self.controls.clone();
                 let task_id = task.id;
                 let url = task.url;
                 tauri::async_runtime::spawn(async move {
                     run_http_task(
-                        app, client, tasks, task_id, url, save_path, conn_count, true, paused,
-                        canceled, notify,
+                        app, client, tasks, controls, task_id, url, save_path, conn_count, true,
+                        paused, canceled, notify,
                     )
                     .await;
                 });
@@ -1535,6 +1604,7 @@ async fn run_http_task(
     app: AppHandle,
     client: Client,
     tasks: Arc<Mutex<Vec<DownloadTaskDto>>>,
+    controls: Arc<Mutex<HashMap<String, TaskControl>>>,
     id: String,
     url: String,
     mut save_path: PathBuf,
@@ -1607,6 +1677,7 @@ async fn run_http_task(
             t.error = None;
         });
         DownloadManager::emit_dm_and_persist(&app);
+        controls.lock().unwrap().remove(&id);
         return;
     }
 
@@ -1724,6 +1795,7 @@ async fn run_http_task(
             }),
         }
     }
+    controls.lock().unwrap().remove(&id);
     DownloadManager::emit_dm_and_persist(&app);
 }
 
@@ -2137,7 +2209,9 @@ mod tests {
     #[test]
     fn persisted_tasks_reload_active_as_paused() {
         let dir = std::env::temp_dir().join(format!("vibrowse_dm_persist_{}", short_id()));
-        let store = dir.join("downloads.json");
+        let db_path = dir.join("vibrowse.db");
+        let storage = Arc::new(Storage::open(db_path).unwrap());
+
         let mut active = DownloadTaskDto::new(
             "t1".into(),
             "torrent",
@@ -2163,8 +2237,9 @@ mod tests {
             "8-Conn IDM".into(),
         );
 
-        save_persisted_tasks(&store, &[active, done]);
-        let loaded = load_persisted_tasks(&store);
+        storage.save_downloads(&[active, done]);
+        let dm = DownloadManager::new(dir.clone(), storage);
+        let loaded = dm.list_tasks();
         assert_eq!(loaded.len(), 2);
         assert_eq!(loaded[0].id, "t1");
         assert_eq!(loaded[0].status, TaskStatus::Paused);

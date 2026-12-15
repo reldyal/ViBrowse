@@ -205,6 +205,46 @@ pub fn layout_webviews(app: &AppHandle) {
     refresh_linux_window_layout(app);
 }
 
+/// Restores keyboard focus cleanly to the currently visible webview so Win32 WebView2
+/// child HWNDs never leave keyboard input stuck on a hidden or unfocused controller.
+pub fn focus_active_webview(app: &AppHandle) {
+    let Some(state) = app.try_state::<AppState>() else {
+        return;
+    };
+    let target_label = {
+        let inner = state.inner.lock().unwrap();
+        let active = inner.active_tab_id.as_deref().and_then(|id| inner.tab(id));
+        match active {
+            Some(tab) if !is_internal_url(&tab.url) && tab.has_webview && !tab.is_sleeping => {
+                tab.webview_label()
+            }
+            _ => "chrome".to_string(),
+        }
+    };
+    if let Some(wv) = app.get_webview(&target_label) {
+        let _ = wv.set_focus();
+    }
+}
+
+/// Opens a URL or `magnet:` URI passed via CLI argument or forwarded from a second instance.
+pub fn open_external_arg(app: &AppHandle, raw_arg: String) {
+    let trimmed = raw_arg.trim().to_string();
+    if trimmed.is_empty() {
+        return;
+    }
+    if trimmed.to_lowercase().starts_with("magnet:") {
+        let app_clone = app.clone();
+        tauri::async_runtime::spawn(async move {
+            if let Some(state) = app_clone.try_state::<AppState>() {
+                let _ = state.dm.start_torrent_download(app_clone.clone(), trimmed).await;
+            }
+            let _ = create_tab(&app_clone, Some(DOWNLOADS_URL.to_string()), false, true);
+        });
+    } else {
+        let _ = create_tab(app, Some(trimmed), false, true);
+    }
+}
+
 #[cfg(target_os = "linux")]
 fn refresh_linux_window_layout(app: &AppHandle) {
     use gtk::prelude::{GtkWindowExt, WidgetExt};
@@ -968,6 +1008,7 @@ pub fn switch_tab(app: &AppHandle, tab_id: &str) -> Result<(), String> {
     }
 
     layout_webviews(app);
+    focus_active_webview(app);
     emit_state(app);
     Ok(())
 }
