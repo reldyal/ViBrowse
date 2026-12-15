@@ -2,16 +2,17 @@
 
 Seluruh perubahan penting pada proyek **ViBrowse** dicatat di dokumen ini.
 
-## [V1.2.12] — Single-Instance Guard (Fix Keyboard Jam) & Manajemen Download SQLite WAL
+## [V1.2.12] — Multi-Window Single-Process (Fix Keyboard Jam) & Manajemen Download SQLite WAL
 
 ### Perbaikan Bug & Peningkatan Stabilitas
-- **Single-Instance Guard + IPC Handoff (Fix Keyboard Jam & 2 Aplikasi ViBrowse Terpisah)**:
-  - Menambahkan mekanisme single-instance berbasis kernel exclusive lock (`share_mode(0)` di Windows) + IPC loopback terautentikasi (`single_instance.rs`) agar membuka ViBrowse kedua kalinya (dari shortcut maupun klik link eksternal/`magnet:`) langsung meneruskan URL ke instance utama dan memfokuskan jendela yang sudah berjalan—tidak lagi memunculkan proses kedua yang berebut WebView2 `UserDataFolder` (penyebab keyboard macet/jam) maupun menimpa data sesi.
-  - Memastikan `cmd_restart_app` melepas lock & menyimpan state download sebelum restart, serta menambahkan `focus_active_webview()` saat perpindahan tab, pemulihan fokus jendela, dan handoff single-instance agar fokus keyboard selalu mulus.
-- **Manajemen Download Konsisten Berbasis SQLite WAL**:
+- **Multi-Window dalam 1 Proses Tunggal (Fix Keyboard Jam & Data Tidak Sinkron)**:
+  - Menambahkan mekanisme single-instance berbasis kernel exclusive lock (`share_mode(0)` di Windows) + IPC loopback terautentikasi (`single_instance.rs`) yang diintegrasikan dengan arsitektur **multi-window dalam 1 proses Tauri** (`create_browser_window`, `WindowState` per-jendela, `Ctrl+N`).
+  - Mengklik ikon ViBrowse ke-2/ke-3 (atau menekan `Ctrl+N`) kini membuka **jendela baru yang independen** (tab bar, address bar, side panel, & fullscreen terpisah) di dalam **1 proses tunggal** — menghilangkan bentrok `UserDataFolder` WebView2 (penyebab keyboard macet/jam) sekaligus menjaga seluruh data tetap konsisten.
+  - Mengisolasi event `browser-state` per-jendela via `EventTarget::webview(...)` + filter `window_id`, melindungi tab aktif di seluruh jendela dari Auto Tab Sleeping, serta memastikan `cmd_restart_app` dan penutupan jendela terakhir melepas lock & keluar bersih (`app.exit(0)`).
+- **Manajemen Download Konsisten Berbasis SQLite WAL (Sinkron Lintas Jendela)**:
   - Memigrasikan persistensi daftar unduhan dari `downloads.json` ke tabel transaksional ACID `downloads` di SQLite WAL (`vibrowse.db`) dengan `PRAGMA busy_timeout = 5000` dan `persist_lock` (dengan migrasi otomatis 1 kali dari `downloads.json` lama agar riwayat pengguna sebelumnya tidak hilang).
-  - Memperbaiki bug `controls` yang tidak dibersihkan saat worker HTTP/Video/Torrent berakhir gagal (`Failed`), sehingga tombol **Resume / Retry (▶)** kini selalu berfungsi normal.
-  - Menambahkan deduplikasi unduhan aktif/paused untuk HTTP, Video, & Torrent, sinkronisasi ukuran file parsial HTTP saat startup, serta refresh otomatis `cmd_dm_list` saat membuka dashboard `vibrowse://downloads`.
+  - Menyiarkan pembaruan `dm-updated` secara real-time ke seluruh jendela ViBrowse yang sedang terbuka sehingga Download Manager & Side Panel selalu 100% sinkron.
+  - Memperbaiki bug `controls` yang tidak dibersihkan saat worker HTTP/Video/Torrent berakhir gagal (`Failed`), sehingga tombol **Resume / Retry (▶)** kini selalu berfungsi normal, ditambah deduplikasi unduhan aktif/paused untuk HTTP, Video, & Torrent serta sinkronisasi ukuran file parsial HTTP saat startup.
 
 ---
 

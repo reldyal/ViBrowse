@@ -1261,6 +1261,7 @@ $('ntp-search-form').onsubmit = (e) => {
 // ---- CHROME KEYBOARD SHORTCUTS ----
 const SHORTCUTS = [
   [(e, c, k) => c && !e.shiftKey && k === 't', () => invoke('cmd_new_tab', { url: null, incognito: false })],
+  [(e, c, k) => c && !e.shiftKey && k === 'n', () => invoke('cmd_new_window')],
   [(e, c, k) => c && e.shiftKey && k === 'n', () => invoke('cmd_new_tab', { url: null, incognito: true })],
   [(e, c, k) => c && !e.shiftKey && k === 'w', () => withTab((tab) => invoke('cmd_close_tab', { tabId: tab.id }))],
   [(e, c, k) => c && e.shiftKey && k === 't', () => invoke('cmd_reopen_closed_tab')],
@@ -1308,15 +1309,25 @@ window.addEventListener('keydown', (e) => {
 });
 
 // ---- INIT ----
+let myWindowId = null;
+
 async function init() {
-  await listen('browser-state', (ev) => { state = ev.payload; renderAll(); });
+  state = await invoke('get_state');
+  myWindowId = state.window_id || null;
+
+  await listen('browser-state', (ev) => {
+    if (myWindowId && ev.payload && ev.payload.window_id && ev.payload.window_id !== myWindowId) {
+      return;
+    }
+    state = ev.payload;
+    renderAll();
+  });
   await listen('dm-updated', (ev) => {
     dmTasks = ev.payload;
     if (!IS_PANEL_VIEW) renderDownloadsDashboard();
     if (state.active_panel === 'downloads') renderSidePanel();
   });
 
-  state = await invoke('get_state');
   dmTasks = await invoke('cmd_dm_list');
   dmEngineStatus = await invoke('cmd_dm_engine_status');
   await refreshBookmarks();

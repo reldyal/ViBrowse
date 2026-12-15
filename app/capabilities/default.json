@@ -2,8 +2,8 @@
   "$schema": "https://schema.tauri.app/config/2/capability",
   "identifier": "default",
   "description": "Default capabilities for ViBrowse chrome UI",
-  "windows": ["main"],
-  "webviews": ["chrome", "panel"],
+  "windows": ["main", "win-*"],
+  "webviews": ["chrome", "panel", "chrome-*", "panel-*"],
   "permissions": [
     "core:default",
     "core:window:default",

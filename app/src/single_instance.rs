@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
 
 #[derive(Debug, Serialize, Deserialize)]
 struct IpcInfo {
@@ -79,17 +79,13 @@ impl SingleInstanceGuard {
                     .filter(|u| !u.is_empty());
 
                 tauri::async_runtime::spawn(async move {
-                    if let Some(window) = app_handle.get_window("main") {
-                        let _ = window.unminimize();
-                        let _ = window.show();
-                        let _ = window.set_focus();
-                    }
                     if let Some(url) = url_opt {
                         crate::tabs::open_external_arg(&app_handle, url);
+                    } else {
+                        // Clicking the ViBrowse app icon again opens a brand-new independent window
+                        // inside the same single process (no WebView2 keyboard jam, synced downloads).
+                        let _ = crate::tabs::create_browser_window(&app_handle, None, false);
                     }
-                    crate::tabs::layout_webviews(&app_handle);
-                    crate::tabs::focus_active_webview(&app_handle);
-                    crate::tabs::emit_state(&app_handle);
                 });
             }
         });

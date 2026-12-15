@@ -3,20 +3,34 @@ use crate::adblock::{build_tab_init_script, is_auth_or_oauth_url};
 use crate::downloader::sniff_media_url;
 use crate::downloader::{is_video_platform_url, DetectedMedia};
 use crate::state::{
-    is_internal_url, tab_label, AppState, ClosedTab, TabRecord, ABOUT_URL, DOWNLOADS_URL,
-    NEWTAB_URL,
+    chrome_label, is_internal_url, panel_label, tab_label, AppState, ClosedTab, TabRecord,
+    WindowState, ABOUT_URL, DOWNLOADS_URL, MAIN_WINDOW_ID, NEWTAB_URL,
 };
 use crate::util::{extract_host, short_id};
 use std::time::{Duration, Instant};
 use tauri::webview::{DownloadEvent, NewWindowResponse, PageLoadEvent, WebviewBuilder};
-use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, WebviewUrl};
+use tauri::window::WindowBuilder;
+use tauri::{
+    AppHandle, Emitter, EventTarget, LogicalPosition, LogicalSize, Manager, WebviewUrl, WindowEvent,
+};
 use url::Url;
 
 pub fn emit_state(app: &AppHandle) {
     if let Some(state) = app.try_state::<AppState>() {
-        let snap = state.snapshot();
-        let _ = app.emit_to("chrome", "browser-state", snap.clone());
-        let _ = app.emit_to("panel", "browser-state", snap);
+        let win_ids = state.inner.lock().unwrap().window_ids();
+        for win_id in win_ids {
+            let snap = state.snapshot_for_window(&win_id);
+            let _ = app.emit_to(
+                EventTarget::webview(chrome_label(&win_id)),
+                "browser-state",
+                snap.clone(),
+            );
+            let _ = app.emit_to(
+                EventTarget::webview(panel_label(&win_id)),
+                "browser-state",
+                snap,
+            );
+        }
     }
 }
 
@@ -33,8 +47,8 @@ fn internal_title(url: &str, is_incognito: bool) -> Option<String> {
     }
 }
 
-fn is_sleep_candidate(tab: &TabRecord, active_id: Option<&str>) -> bool {
-    active_id != Some(tab.id.as_str())
+fn is_sleep_candidate(tab: &TabRecord, is_active: bool) -> bool {
+    !is_active
         && !tab.pinned
         && !tab.is_sleeping
         && !tab.is_playing_audio
@@ -72,14 +86,14 @@ pub fn normalize_input_url(input: &str, search_engine: &str) -> String {
     format!("{}{}", search_engine, encoded)
 }
 
-pub fn logical_window_size(app: &AppHandle) -> (f64, f64) {
-    if let Some(window) = app.get_window("main") {
+pub fn logical_window_size(app: &AppHandle, window_id: &str) -> (f64, f64) {
+    if let Some(window) = app.get_window(window_id) {
         let scale = window.scale_factor().unwrap_or(1.0);
         if let Ok(phys) = window.inner_size() {
             return (phys.width as f64 / scale, phys.height as f64 / scale);
         }
     }
-    (1280.0, 820.0)
+    (1180.0, 680.0)
 }
 
 struct TabLayoutInfo {
@@ -89,44 +103,67 @@ struct TabLayoutInfo {
     is_internal: bool,
 }
 
-pub fn set_fullscreen_mode(app: &AppHandle, fullscreen: bool) {
+pub fn set_fullscreen_mode(app: &AppHandle, window_id: &str, fullscreen: bool) {
     if let Some(state) = app.try_state::<AppState>() {
         {
             let mut inner = state.inner.lock().unwrap();
-            if inner.is_fullscreen == fullscreen {
+            let Some(win) = inner.window_mut(window_id) else {
+                return;
+            };
+            if win.is_fullscreen == fullscreen {
                 return;
             }
-            inner.is_fullscreen = fullscreen;
+            win.is_fullscreen = fullscreen;
         }
-        if let Some(window) = app.get_window("main") {
+        if let Some(window) = app.get_window(window_id) {
             let _ = window.set_fullscreen(fullscreen);
         }
-        layout_webviews(app);
+        layout_webviews_for_window(app, window_id);
         emit_state(app);
     }
 }
 
-pub fn toggle_fullscreen_mode(app: &AppHandle) -> bool {
+pub fn toggle_fullscreen_mode(app: &AppHandle, window_id: &str) -> bool {
     let next = app
         .try_state::<AppState>()
-        .map(|s| !s.inner.lock().unwrap().is_fullscreen)
+        .and_then(|s| {
+            s.inner
+                .lock()
+                .unwrap()
+                .window(window_id)
+                .map(|w| !w.is_fullscreen)
+        })
         .unwrap_or(false);
-    set_fullscreen_mode(app, next);
+    set_fullscreen_mode(app, window_id, next);
     next
 }
 
-/// Disjoint 3-zone layout (prevents Win32 child HWND z-order occlusion).
+/// Layouts every open browser window.
 pub fn layout_webviews(app: &AppHandle) {
     let Some(state) = app.try_state::<AppState>() else {
         return;
     };
-    let (win_w, win_h) = logical_window_size(app);
+    let win_ids = state.inner.lock().unwrap().window_ids();
+    for win_id in win_ids {
+        layout_webviews_for_window(app, &win_id);
+    }
+}
+
+/// Disjoint 3-zone layout for a single window (prevents Win32 child HWND z-order occlusion).
+pub fn layout_webviews_for_window(app: &AppHandle, window_id: &str) {
+    let Some(state) = app.try_state::<AppState>() else {
+        return;
+    };
+    let (win_w, win_h) = logical_window_size(app, window_id);
     let top_h = state.top_bar_height();
-    let side_w = state.side_panel_width();
+    let side_w = state.side_panel_width(window_id);
 
     let (active_id, active_is_internal, is_fullscreen, tabs_layout) = {
         let inner = state.inner.lock().unwrap();
-        let active = inner.active_tab_id.clone();
+        let Some(win) = inner.window(window_id) else {
+            return;
+        };
+        let active = win.active_tab_id.clone();
         let is_int = active
             .as_deref()
             .and_then(|id| inner.tab(id))
@@ -135,6 +172,7 @@ pub fn layout_webviews(app: &AppHandle) {
         let list: Vec<TabLayoutInfo> = inner
             .tabs
             .iter()
+            .filter(|t| t.window_id == window_id)
             .map(|t| TabLayoutInfo {
                 id: t.id.clone(),
                 label: t.webview_label(),
@@ -142,7 +180,7 @@ pub fn layout_webviews(app: &AppHandle) {
                 is_internal: is_internal_url(&t.url),
             })
             .collect();
-        (active, is_int, inner.is_fullscreen, list)
+        (active, is_int, win.is_fullscreen, list)
     };
 
     let fullscreen_content = is_fullscreen && !active_is_internal;
@@ -150,7 +188,7 @@ pub fn layout_webviews(app: &AppHandle) {
     let content_h = (win_h - top_h).max(100.0);
 
     // 1. Chrome webview
-    if let Some(chrome) = app.get_webview("chrome") {
+    if let Some(chrome) = app.get_webview(&chrome_label(window_id)) {
         if fullscreen_content {
             let _ = chrome.hide();
         } else {
@@ -166,7 +204,7 @@ pub fn layout_webviews(app: &AppHandle) {
     }
 
     // 2. Side panel webview
-    if let Some(panel) = app.get_webview("panel") {
+    if let Some(panel) = app.get_webview(&panel_label(window_id)) {
         if !fullscreen_content && !active_is_internal && side_w > 0.0 {
             let _ = panel.set_position(LogicalPosition::new(content_w, top_h));
             let _ = panel.set_size(LogicalSize::new(side_w, content_h));
@@ -202,28 +240,165 @@ pub fn layout_webviews(app: &AppHandle) {
     }
 
     #[cfg(target_os = "linux")]
-    refresh_linux_window_layout(app);
+    refresh_linux_window_layout(app, window_id);
 }
 
-/// Restores keyboard focus cleanly to the currently visible webview so Win32 WebView2
-/// child HWNDs never leave keyboard input stuck on a hidden or unfocused controller.
-pub fn focus_active_webview(app: &AppHandle) {
+fn cleanup_destroyed_window(app: &AppHandle, window_id: &str) {
     let Some(state) = app.try_state::<AppState>() else {
         return;
     };
-    let target_label = {
-        let inner = state.inner.lock().unwrap();
-        let active = inner.active_tab_id.as_deref().and_then(|id| inner.tab(id));
-        match active {
-            Some(tab) if !is_internal_url(&tab.url) && tab.has_webview && !tab.is_sleeping => {
-                tab.webview_label()
-            }
-            _ => "chrome".to_string(),
+    let (tab_labels, all_closed) = {
+        let mut inner = state.inner.lock().unwrap();
+        let labels: Vec<String> = inner
+            .tabs
+            .iter()
+            .filter(|t| t.window_id == window_id && t.has_webview)
+            .map(|t| t.webview_label())
+            .collect();
+        inner.tabs.retain(|t| t.window_id != window_id);
+        inner.windows.retain(|w| w.id != window_id);
+        (labels, inner.windows.is_empty())
+    };
+    for label in tab_labels {
+        if let Some(wv) = app.get_webview(&label) {
+            let _ = wv.close();
+        }
+    }
+    state.dm.persist_now();
+    if all_closed {
+        state.single_instance.release();
+        app.exit(0);
+    } else {
+        emit_state(app);
+    }
+}
+
+/// Creates a new independent ViBrowse window inside the single running process so
+/// multiple windows share one WebView2 UserDataFolder, one DownloadManager, and one SQLite DB.
+pub fn create_browser_window(
+    app: &AppHandle,
+    initial_url: Option<String>,
+    prefer_main_id: bool,
+) -> Result<String, String> {
+    let state = app.state::<AppState>();
+    let win_id = {
+        let mut inner = state.inner.lock().unwrap();
+        let id = if prefer_main_id && inner.window(MAIN_WINDOW_ID).is_none() {
+            MAIN_WINDOW_ID.to_string()
+        } else {
+            format!("win-{}", short_id())
+        };
+        inner.windows.push(WindowState::new(id.clone()));
+        id
+    };
+
+    let init_w = 1180.0;
+    let init_h = 680.0;
+
+    let build_res = WindowBuilder::new(app, &win_id)
+        .title("ViBrowse")
+        .inner_size(init_w, init_h)
+        .min_inner_size(640.0, 420.0)
+        .resizable(true)
+        .center()
+        .build();
+
+    let window = match build_res {
+        Ok(w) => w,
+        Err(e) => {
+            state
+                .inner
+                .lock()
+                .unwrap()
+                .windows
+                .retain(|w| w.id != win_id);
+            return Err(format!("Failed to create ViBrowse window: {}", e));
         }
     };
-    if let Some(wv) = app.get_webview(&target_label) {
-        let _ = wv.set_focus();
+
+    #[cfg(target_os = "linux")]
+    {
+        use gtk::prelude::GtkWindowExt;
+        if let Ok(gtk_win) = window.gtk_window() {
+            gtk_win.set_resizable(true);
+            let geom = gdk::Geometry::new(
+                640,
+                420,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0.0,
+                0.0,
+                gdk::Gravity::NorthWest,
+            );
+            gtk_win.set_geometry_hints(
+                None::<&gtk::Widget>,
+                Some(&geom),
+                gdk::WindowHints::MIN_SIZE,
+            );
+        }
     }
+
+    window
+        .add_child(
+            WebviewBuilder::new(chrome_label(&win_id), WebviewUrl::App("index.html".into())),
+            LogicalPosition::new(0.0, 0.0),
+            LogicalSize::new(init_w, init_h),
+        )
+        .map_err(|e| format!("Failed to create chrome webview: {}", e))?;
+
+    let panel_wv = window
+        .add_child(
+            WebviewBuilder::new(
+                panel_label(&win_id),
+                WebviewUrl::App("index.html?view=panel".into()),
+            ),
+            LogicalPosition::new(init_w - 360.0, 84.0),
+            LogicalSize::new(360.0, init_h - 84.0),
+        )
+        .map_err(|e| format!("Failed to create panel webview: {}", e))?;
+    let _ = panel_wv.hide();
+
+    let app_ev = app.clone();
+    let win_id_ev = win_id.clone();
+    window.on_window_event(move |event| match event {
+        WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => {
+            layout_webviews_for_window(&app_ev, &win_id_ev);
+        }
+        WindowEvent::CloseRequested { .. } => {
+            if let Some(st) = app_ev.try_state::<AppState>() {
+                st.dm.persist_now();
+            }
+        }
+        WindowEvent::Destroyed => {
+            cleanup_destroyed_window(&app_ev, &win_id_ev);
+        }
+        _ => {}
+    });
+
+    if let Some(url) = initial_url {
+        if url.to_lowercase().starts_with("magnet:") {
+            let _ = create_tab_in_window(app, &win_id, Some(DOWNLOADS_URL.to_string()), false, true);
+            let app_mag = app.clone();
+            tauri::async_runtime::spawn(async move {
+                if let Some(st) = app_mag.try_state::<AppState>() {
+                    let _ = st.dm.start_torrent_download(app_mag.clone(), url).await;
+                }
+            });
+        } else {
+            let _ = create_tab_in_window(app, &win_id, Some(url), false, true);
+        }
+    } else {
+        let _ = create_tab_in_window(app, &win_id, None, false, true);
+    }
+
+    let _ = window.set_focus();
+    layout_webviews_for_window(app, &win_id);
+    emit_state(app);
+    Ok(win_id)
 }
 
 /// Opens a URL or `magnet:` URI passed via CLI argument or forwarded from a second instance.
@@ -232,23 +407,45 @@ pub fn open_external_arg(app: &AppHandle, raw_arg: String) {
     if trimmed.is_empty() {
         return;
     }
+    let target_win = app
+        .try_state::<AppState>()
+        .and_then(|s| s.inner.lock().unwrap().default_window_id());
+
+    let Some(win_id) = target_win else {
+        let _ = create_browser_window(app, Some(trimmed), true);
+        return;
+    };
+
+    if let Some(window) = app.get_window(&win_id) {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+
     if trimmed.to_lowercase().starts_with("magnet:") {
         let app_clone = app.clone();
+        let win_clone = win_id.clone();
         tauri::async_runtime::spawn(async move {
             if let Some(state) = app_clone.try_state::<AppState>() {
                 let _ = state.dm.start_torrent_download(app_clone.clone(), trimmed).await;
             }
-            let _ = create_tab(&app_clone, Some(DOWNLOADS_URL.to_string()), false, true);
+            let _ = create_tab_in_window(
+                &app_clone,
+                &win_clone,
+                Some(DOWNLOADS_URL.to_string()),
+                false,
+                true,
+            );
         });
     } else {
-        let _ = create_tab(app, Some(trimmed), false, true);
+        let _ = create_tab_in_window(app, &win_id, Some(trimmed), false, true);
     }
 }
 
 #[cfg(target_os = "linux")]
-fn refresh_linux_window_layout(app: &AppHandle) {
+fn refresh_linux_window_layout(app: &AppHandle, window_id: &str) {
     use gtk::prelude::{GtkWindowExt, WidgetExt};
-    if let Some(window) = app.get_window("main") {
+    if let Some(window) = app.get_window(window_id) {
         if let Ok(gtk_win) = window.gtk_window() {
             gtk_win.set_resizable(true);
             let geom = gdk::Geometry::new(
@@ -273,7 +470,7 @@ fn refresh_linux_window_layout(app: &AppHandle) {
             gtk_win.queue_draw();
         }
     }
-    if let Some(chrome) = app.get_webview("chrome") {
+    if let Some(chrome) = app.get_webview(&chrome_label(window_id)) {
         let _ = chrome.with_webview(|platform_wv| {
             let gtk_wv = platform_wv.inner();
             gtk_wv.queue_resize();
@@ -331,14 +528,30 @@ fn handle_vibrowse_dl_url(app: &AppHandle, tab_id: &str, url: &Url) {
         return;
     }
     let app = app.clone();
+    let tid = tab_id.to_string();
     tauri::async_runtime::spawn(async move {
         if let Some(state) = app.try_state::<AppState>() {
             let _ = state
                 .dm
                 .start_video_download(app.clone(), target_url, quality)
                 .await;
-            state.inner.lock().unwrap().active_panel = Some("downloads".to_string());
-            layout_webviews(&app);
+            let win_id = {
+                let mut inner = state.inner.lock().unwrap();
+                let wid = inner
+                    .tab_window_id(&tid)
+                    .or_else(|| inner.default_window_id());
+                if let Some(ref w) = wid {
+                    if let Some(win) = inner.window_mut(w) {
+                        win.active_panel = Some("downloads".to_string());
+                    }
+                }
+                wid
+            };
+            if let Some(w) = win_id {
+                layout_webviews_for_window(&app, &w);
+            } else {
+                layout_webviews(&app);
+            }
             emit_state(&app);
         }
     });
@@ -346,14 +559,15 @@ fn handle_vibrowse_dl_url(app: &AppHandle, tab_id: &str, url: &Url) {
 
 fn spawn_tab_webview(
     app: &AppHandle,
+    window_id: &str,
     tab_id: &str,
     url_str: &str,
     is_incognito: bool,
 ) -> Result<(), String> {
     let parsed_url = Url::parse(url_str).map_err(|e| format!("Invalid URL: {}", e))?;
     let window = app
-        .get_window("main")
-        .ok_or_else(|| "Main window not found".to_string())?;
+        .get_window(window_id)
+        .ok_or_else(|| format!("Window {} not found", window_id))?;
     let state = app.state::<AppState>();
 
     let (adblock_enabled, popup_blocker_enabled) = {
@@ -370,9 +584,9 @@ fn spawn_tab_webview(
         return Ok(());
     }
 
-    let (win_w, win_h) = logical_window_size(app);
+    let (win_w, win_h) = logical_window_size(app, window_id);
     let top_h = state.top_bar_height();
-    let side_w = state.side_panel_width();
+    let side_w = state.side_panel_width(window_id);
     let init_script = build_tab_init_script(
         adblock_enabled,
         popup_blocker_enabled,
@@ -392,6 +606,7 @@ fn spawn_tab_webview(
         .on_navigation({
             let app = app.clone();
             let id = tab_id.to_string();
+            let window_id_nav = window_id.to_string();
             move |nav_url| {
                 let url_s = nav_url.as_str();
                 if url_s.starts_with("vibrowse-dl://") {
@@ -401,11 +616,18 @@ fn spawn_tab_webview(
                 if url_s.starts_with("magnet:") {
                     let magnet = url_s.to_string();
                     let app = app.clone();
+                    let win_id_mag = window_id_nav.clone();
                     tauri::async_runtime::spawn(async move {
                         if let Some(state) = app.try_state::<AppState>() {
                             let _ = state.dm.start_torrent_download(app.clone(), magnet).await;
                         }
-                        let _ = create_tab(&app, Some(DOWNLOADS_URL.to_string()), false, true);
+                        let _ = create_tab_in_window(
+                            &app,
+                            &win_id_mag,
+                            Some(DOWNLOADS_URL.to_string()),
+                            false,
+                            true,
+                        );
                     });
                     return false;
                 }
@@ -545,6 +767,7 @@ fn spawn_tab_webview(
         .on_new_window({
             let app = app.clone();
             let id = tab_id.to_string();
+            let window_id_nw = window_id.to_string();
             move |new_url, features| {
                 let url_s = new_url.to_string();
                 if url_s.starts_with("vibrowse-dl://") {
@@ -584,8 +807,9 @@ fn spawn_tab_webview(
                     return NewWindowResponse::Allow;
                 }
                 let app = app.clone();
+                let win_id_nw = window_id_nw.clone();
                 tauri::async_runtime::spawn(async move {
-                    let _ = create_tab(&app, Some(url_s), false, true);
+                    let _ = create_tab_in_window(&app, &win_id_nw, Some(url_s), false, true);
                 });
                 NewWindowResponse::Deny
             }
@@ -726,11 +950,17 @@ fn attach_windows_webview_hooks(app: &AppHandle, label: &str, tab_id: &str) {
         let mut fs_token: i64 = 0;
         let fs_handler = ContainsFullScreenElementChangedEventHandler::create(Box::new({
             let app = app.clone();
+            let id = id.clone();
             move |core_opt, _| {
                 if let Some(core) = core_opt {
                     let mut is_fs = BOOL::from(false);
                     if core.ContainsFullScreenElement(&mut is_fs).is_ok() {
-                        set_fullscreen_mode(&app, is_fs.as_bool());
+                        if let Some(win_id) = app
+                            .try_state::<AppState>()
+                            .and_then(|s| s.inner.lock().unwrap().tab_window_id(&id))
+                        {
+                            set_fullscreen_mode(&app, &win_id, is_fs.as_bool());
+                        }
                     }
                 }
                 Ok(())
@@ -914,19 +1144,32 @@ fn attach_linux_webview_hooks(app: &AppHandle, label: &str, tab_id: &str) {
             }
         });
         let app_enter = app.clone();
+        let id_enter = id.clone();
         gtk_wv.connect_enter_fullscreen(move |_| {
-            set_fullscreen_mode(&app_enter, true);
+            if let Some(win_id) = app_enter
+                .try_state::<AppState>()
+                .and_then(|s| s.inner.lock().unwrap().tab_window_id(&id_enter))
+            {
+                set_fullscreen_mode(&app_enter, &win_id, true);
+            }
             false
         });
+        let id_leave = id.clone();
         gtk_wv.connect_leave_fullscreen(move |_| {
-            set_fullscreen_mode(&app, false);
+            if let Some(win_id) = app
+                .try_state::<AppState>()
+                .and_then(|s| s.inner.lock().unwrap().tab_window_id(&id_leave))
+            {
+                set_fullscreen_mode(&app, &win_id, false);
+            }
             false
         });
     });
 }
 
-pub fn create_tab(
+pub fn create_tab_in_window(
     app: &AppHandle,
+    window_id: &str,
     url: Option<String>,
     is_incognito: bool,
     activate: bool,
@@ -950,6 +1193,7 @@ pub fn create_tab(
 
     let tab = TabRecord {
         id: id.clone(),
+        window_id: window_id.to_string(),
         title: initial_title,
         url: resolved_url.clone(),
         is_incognito,
@@ -967,25 +1211,33 @@ pub fn create_tab(
     {
         let mut inner = state.inner.lock().unwrap();
         inner.tabs.push(tab);
-        if activate || inner.active_tab_id.is_none() {
-            inner.active_tab_id = Some(id.clone());
+        if let Some(win) = inner.window_mut(window_id) {
+            if activate || win.active_tab_id.is_none() {
+                win.active_tab_id = Some(id.clone());
+            }
         }
     }
 
     if !is_internal_url(&resolved_url) {
-        spawn_tab_webview(app, &id, &resolved_url, is_incognito)?;
+        spawn_tab_webview(app, window_id, &id, &resolved_url, is_incognito)?;
     }
 
-    layout_webviews(app);
+    layout_webviews_for_window(app, window_id);
     emit_state(app);
     Ok(id)
 }
 
 pub fn switch_tab(app: &AppHandle, tab_id: &str) -> Result<(), String> {
     let state = app.state::<AppState>();
-    let wake_target = {
+    let (win_id, wake_target) = {
         let mut inner = state.inner.lock().unwrap();
-        if let Some(prev_id) = inner.active_tab_id.clone() {
+        let win_id = inner
+            .tab_window_id(tab_id)
+            .ok_or_else(|| "Tab not found".to_string())?;
+        let prev_id = inner
+            .window(&win_id)
+            .and_then(|w| w.active_tab_id.clone());
+        if let Some(prev_id) = prev_id {
             if let Some(prev) = inner.tab_mut(&prev_id) {
                 prev.last_active = Instant::now();
             }
@@ -999,23 +1251,24 @@ pub fn switch_tab(app: &AppHandle, tab_id: &str) -> Result<(), String> {
         } else {
             None
         };
-        inner.active_tab_id = Some(tab_id.to_string());
-        wake
+        if let Some(win) = inner.window_mut(&win_id) {
+            win.active_tab_id = Some(tab_id.to_string());
+        }
+        (win_id, wake)
     };
 
     if let Some((url, is_incognito)) = wake_target {
-        spawn_tab_webview(app, tab_id, &url, is_incognito)?;
+        spawn_tab_webview(app, &win_id, tab_id, &url, is_incognito)?;
     }
 
-    layout_webviews(app);
-    focus_active_webview(app);
+    layout_webviews_for_window(app, &win_id);
     emit_state(app);
     Ok(())
 }
 
 pub fn navigate_tab(app: &AppHandle, tab_id: &str, raw_input: &str) -> Result<(), String> {
     let state = app.state::<AppState>();
-    let (target_url, is_incognito, has_wv, label) = {
+    let (win_id, target_url, is_incognito, has_wv, label) = {
         let mut inner = state.inner.lock().unwrap();
         let normalized = normalize_input_url(raw_input, &inner.settings.search_engine);
         let tab = inner
@@ -1032,6 +1285,7 @@ pub fn navigate_tab(app: &AppHandle, tab_id: &str, raw_input: &str) -> Result<()
             tab.is_loading = true;
         }
         (
+            tab.window_id.clone(),
             normalized,
             tab.is_incognito,
             tab.has_webview,
@@ -1054,52 +1308,81 @@ pub fn navigate_tab(app: &AppHandle, tab_id: &str, raw_input: &str) -> Result<()
             let parsed = Url::parse(&target_url).map_err(|e| e.to_string())?;
             wv.navigate(parsed).map_err(|e| e.to_string())?;
         } else {
-            spawn_tab_webview(app, tab_id, &target_url, is_incognito)?;
+            spawn_tab_webview(app, &win_id, tab_id, &target_url, is_incognito)?;
         }
     } else {
-        spawn_tab_webview(app, tab_id, &target_url, is_incognito)?;
+        spawn_tab_webview(app, &win_id, tab_id, &target_url, is_incognito)?;
     }
 
-    layout_webviews(app);
+    layout_webviews_for_window(app, &win_id);
     emit_state(app);
     Ok(())
 }
 
 pub fn close_tab(app: &AppHandle, tab_id: &str) -> Result<(), String> {
     let state = app.state::<AppState>();
-    let (label_to_close, next_active, need_new_tab) = {
+    let (win_id, label_to_close, next_active, need_new_tab, close_window) = {
         let mut inner = state.inner.lock().unwrap();
-        let idx = inner
+        let global_idx = inner
             .tabs
             .iter()
             .position(|t| t.id == tab_id)
             .ok_or_else(|| "Tab not found".to_string())?;
-        let removed = inner.tabs.remove(idx);
+        let win_id = inner.tabs[global_idx].window_id.clone();
+        let win_pos = inner
+            .tabs
+            .iter()
+            .filter(|t| t.window_id == win_id)
+            .position(|t| t.id == tab_id)
+            .unwrap_or(0);
+        let removed = inner.tabs.remove(global_idx);
         if !removed.is_incognito && !is_internal_url(&removed.url) {
-            inner.closed_tabs.push(ClosedTab {
-                url: removed.url.clone(),
-                is_incognito: false,
-            });
-            if inner.closed_tabs.len() > 20 {
-                inner.closed_tabs.remove(0);
+            if let Some(win) = inner.window_mut(&win_id) {
+                win.closed_tabs.push(ClosedTab {
+                    url: removed.url.clone(),
+                    is_incognito: false,
+                });
+                if win.closed_tabs.len() > 20 {
+                    win.closed_tabs.remove(0);
+                }
             }
         }
         let label = removed.has_webview.then(|| removed.webview_label());
 
-        let next = if inner.active_tab_id.as_deref() == Some(tab_id) {
-            if inner.tabs.is_empty() {
-                inner.active_tab_id = None;
-                None
+        let remaining_win_tab_ids: Vec<String> = inner
+            .tabs
+            .iter()
+            .filter(|t| t.window_id == win_id)
+            .map(|t| t.id.clone())
+            .collect();
+        let has_other_windows = inner.windows.len() > 1;
+        let is_empty = remaining_win_tab_ids.is_empty();
+
+        let next = if let Some(win) = inner.window_mut(&win_id) {
+            if win.active_tab_id.as_deref() == Some(tab_id) {
+                if is_empty {
+                    win.active_tab_id = None;
+                    None
+                } else {
+                    let next_id =
+                        remaining_win_tab_ids[win_pos.min(remaining_win_tab_ids.len() - 1)].clone();
+                    win.active_tab_id = Some(next_id.clone());
+                    Some(next_id)
+                }
             } else {
-                let next_id = inner.tabs[idx.min(inner.tabs.len() - 1)].id.clone();
-                inner.active_tab_id = Some(next_id.clone());
-                Some(next_id)
+                None
             }
         } else {
             None
         };
 
-        (label, next, inner.tabs.is_empty())
+        (
+            win_id,
+            label,
+            next,
+            is_empty && !has_other_windows,
+            is_empty && has_other_windows,
+        )
     };
 
     if let Some(label) = label_to_close {
@@ -1108,12 +1391,16 @@ pub fn close_tab(app: &AppHandle, tab_id: &str) -> Result<(), String> {
         }
     }
 
-    if need_new_tab {
-        let _ = create_tab(app, None, false, true);
+    if close_window {
+        if let Some(window) = app.get_window(&win_id) {
+            let _ = window.close();
+        }
+    } else if need_new_tab {
+        let _ = create_tab_in_window(app, &win_id, None, false, true);
     } else if let Some(next_id) = next_active {
         let _ = switch_tab(app, &next_id);
     } else {
-        layout_webviews(app);
+        layout_webviews_for_window(app, &win_id);
         emit_state(app);
     }
 
@@ -1124,7 +1411,7 @@ pub fn sleep_tab(app: &AppHandle, tab_id: &str) -> Result<(), String> {
     let state = app.state::<AppState>();
     let label_to_close = {
         let mut inner = state.inner.lock().unwrap();
-        if inner.active_tab_id.as_deref() == Some(tab_id) {
+        if inner.is_tab_active_in_any_window(tab_id) {
             return Err("Cannot sleep the currently active tab".to_string());
         }
         let tab = inner
@@ -1153,11 +1440,10 @@ pub fn sleep_all_inactive_tabs(app: &AppHandle) -> usize {
     let state = app.state::<AppState>();
     let targets: Vec<String> = {
         let inner = state.inner.lock().unwrap();
-        let active = inner.active_tab_id.as_deref();
         inner
             .tabs
             .iter()
-            .filter(|t| is_sleep_candidate(t, active))
+            .filter(|t| is_sleep_candidate(t, inner.is_tab_active_in_any_window(&t.id)))
             .map(|t| t.id.clone())
             .collect()
     };
@@ -1185,12 +1471,12 @@ pub fn start_tab_sleeper_loop(app: AppHandle) {
                     vec![]
                 } else {
                     let threshold = Duration::from_secs(mins * 60);
-                    let active = inner.active_tab_id.as_deref();
                     inner
                         .tabs
                         .iter()
                         .filter(|t| {
-                            is_sleep_candidate(t, active) && t.last_active.elapsed() >= threshold
+                            is_sleep_candidate(t, inner.is_tab_active_in_any_window(&t.id))
+                                && t.last_active.elapsed() >= threshold
                         })
                         .map(|t| t.id.clone())
                         .collect()
@@ -1205,10 +1491,10 @@ pub fn start_tab_sleeper_loop(app: AppHandle) {
 }
 
 /// Clears all cookies, cache, localStorage, and active login sessions (e.g. Google/YouTube)
-/// for the current profile and reloads the active tab.
+/// for the current profile and reloads the active tabs across open windows.
 pub fn clear_browsing_data(app: &AppHandle) -> Result<(), String> {
     let state = app.state::<AppState>();
-    let (tab_labels, active_label, is_default_profile) = {
+    let (tab_labels, active_labels, chrome_labels, is_default_profile) = {
         let inner = state.inner.lock().unwrap();
         let labels: Vec<String> = inner
             .tabs
@@ -1216,15 +1502,22 @@ pub fn clear_browsing_data(app: &AppHandle) -> Result<(), String> {
             .filter(|t| t.has_webview && !t.is_incognito)
             .map(|t| t.webview_label())
             .collect();
-        let active = inner
-            .active_tab_id
-            .as_ref()
-            .and_then(|aid| inner.tab(aid))
+        let active: Vec<String> = inner
+            .windows
+            .iter()
+            .filter_map(|w| w.active_tab_id.as_ref())
+            .filter_map(|aid| inner.tab(aid))
             .filter(|t| t.has_webview)
-            .map(|t| t.webview_label());
+            .map(|t| t.webview_label())
+            .collect();
+        let chromes: Vec<String> = inner
+            .windows
+            .iter()
+            .map(|w| chrome_label(&w.id))
+            .collect();
         let is_def = inner.settings.active_profile_id == "default"
             || inner.settings.active_profile_id.is_empty();
-        (labels, active, is_def)
+        (labels, active, chromes, is_def)
     };
 
     let mut cleared = false;
@@ -1237,11 +1530,13 @@ pub fn clear_browsing_data(app: &AppHandle) -> Result<(), String> {
         }
     }
     if !cleared && is_default_profile {
-        if let Some(chrome) = app.get_webview("chrome") {
-            chrome
-                .clear_all_browsing_data()
-                .map_err(|e| format!("Gagal membersihkan cache & cookies: {}", e))?;
-            cleared = true;
+        for ch_label in &chrome_labels {
+            if let Some(chrome) = app.get_webview(ch_label) {
+                if chrome.clear_all_browsing_data().is_ok() {
+                    cleared = true;
+                    break;
+                }
+            }
         }
     }
     if !cleared {
@@ -1252,7 +1547,7 @@ pub fn clear_browsing_data(app: &AppHandle) -> Result<(), String> {
         }
     }
 
-    if let Some(label) = active_label {
+    for label in active_labels {
         if let Some(wv) = app.get_webview(&label) {
             let _ = wv.eval("window.location.reload()");
         }
@@ -1261,10 +1556,10 @@ pub fn clear_browsing_data(app: &AppHandle) -> Result<(), String> {
 }
 
 /// Switches to another isolated browser profile: closes all current tab webviews,
-/// persists the selected profile, and opens a clean New Tab in that profile.
+/// persists the selected profile, and opens a clean New Tab in every open window.
 pub fn switch_profile(app: &AppHandle, profile_id: &str) -> Result<(), String> {
     let state = app.state::<AppState>();
-    let (labels_to_close, settings_to_save) = {
+    let (labels_to_close, win_ids, settings_to_save) = {
         let mut inner = state.inner.lock().unwrap();
         if !inner.settings.profiles.iter().any(|p| p.id == profile_id) {
             return Err("Profil tidak ditemukan".to_string());
@@ -1279,10 +1574,13 @@ pub fn switch_profile(app: &AppHandle, profile_id: &str) -> Result<(), String> {
             .map(|t| t.webview_label())
             .collect();
         inner.tabs.clear();
-        inner.active_tab_id = None;
-        inner.closed_tabs.clear();
+        for w in &mut inner.windows {
+            w.active_tab_id = None;
+            w.closed_tabs.clear();
+        }
         inner.settings.active_profile_id = profile_id.to_string();
-        (labels, inner.settings.clone())
+        let wids = inner.window_ids();
+        (labels, wids, inner.settings.clone())
     };
 
     for label in labels_to_close {
@@ -1291,7 +1589,9 @@ pub fn switch_profile(app: &AppHandle, profile_id: &str) -> Result<(), String> {
         }
     }
     state.storage.save_settings(&settings_to_save)?;
-    let _ = create_tab(app, None, false, true);
+    for win_id in win_ids {
+        let _ = create_tab_in_window(app, &win_id, None, false, true);
+    }
     layout_webviews(app);
     emit_state(app);
     Ok(())

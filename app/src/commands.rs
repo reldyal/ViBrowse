@@ -1,12 +1,13 @@
 use crate::downloader::{DownloadTaskDto, EngineStatusDto};
-use crate::state::{is_internal_url, tab_label, AppState, BrowserSnapshot};
+use crate::state::{chrome_label, is_internal_url, tab_label, AppState, BrowserSnapshot};
 use crate::storage::{Bookmark, BrowserSettings, HistoryEntry, OmniboxSuggestion};
 use crate::tabs::{
-    close_tab, create_tab, emit_state, layout_webviews, navigate_tab, sleep_all_inactive_tabs,
-    sleep_tab, switch_tab, toggle_fullscreen_mode,
+    close_tab, create_browser_window, create_tab_in_window, emit_state, layout_webviews,
+    layout_webviews_for_window, navigate_tab, sleep_all_inactive_tabs, sleep_tab, switch_tab,
+    toggle_fullscreen_mode,
 };
 use crate::util::extract_host;
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, Manager, State, Webview};
 
 fn eval_in_tab(app: &AppHandle, tab_id: &str, js: &str) {
     if let Some(wv) = app.get_webview(&tab_label(tab_id)) {
@@ -15,17 +16,29 @@ fn eval_in_tab(app: &AppHandle, tab_id: &str, js: &str) {
 }
 
 #[tauri::command]
-pub fn get_state(state: State<'_, AppState>) -> BrowserSnapshot {
-    state.snapshot()
+pub fn get_state(webview: Webview, state: State<'_, AppState>) -> BrowserSnapshot {
+    state.snapshot_for_window(webview.window().label())
+}
+
+#[tauri::command]
+pub async fn cmd_new_window(app: AppHandle) -> Result<String, String> {
+    create_browser_window(&app, None, false)
 }
 
 #[tauri::command]
 pub async fn cmd_new_tab(
     app: AppHandle,
+    webview: Webview,
     url: Option<String>,
     incognito: Option<bool>,
 ) -> Result<String, String> {
-    create_tab(&app, url, incognito.unwrap_or(false), true)
+    create_tab_in_window(
+        &app,
+        webview.window().label(),
+        url,
+        incognito.unwrap_or(false),
+        true,
+    )
 }
 
 #[tauri::command]
@@ -41,11 +54,24 @@ pub async fn cmd_close_tab(app: AppHandle, tab_id: String) -> Result<(), String>
 #[tauri::command]
 pub async fn cmd_reopen_closed_tab(
     app: AppHandle,
+    webview: Webview,
     state: State<'_, AppState>,
 ) -> Result<Option<String>, String> {
-    let closed = state.inner.lock().unwrap().closed_tabs.pop();
+    let win_id = webview.window().label().to_string();
+    let closed = state
+        .inner
+        .lock()
+        .unwrap()
+        .window_mut(&win_id)
+        .and_then(|w| w.closed_tabs.pop());
     if let Some(c) = closed {
-        Ok(Some(create_tab(&app, Some(c.url), c.is_incognito, true)?))
+        Ok(Some(create_tab_in_window(
+            &app,
+            &win_id,
+            Some(c.url),
+            c.is_incognito,
+            true,
+        )?))
     } else {
         Ok(None)
     }
@@ -125,17 +151,23 @@ pub async fn cmd_sleep_inactive_tabs(app: AppHandle) -> usize {
 }
 
 #[tauri::command]
-pub fn cmd_open_devtools(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
+pub fn cmd_open_devtools(
+    app: AppHandle,
+    webview: Webview,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    let win_id = webview.window().label().to_string();
     let active_label = {
         let guard = state.inner.lock().unwrap();
         guard
-            .active_tab_id
-            .as_ref()
+            .window(&win_id)
+            .and_then(|w| w.active_tab_id.as_ref())
             .and_then(|id| guard.tabs.iter().find(|t| &t.id == id))
             .filter(|t| t.has_webview && !t.is_sleeping)
             .map(|t| t.webview_label())
     };
-    let target_label = active_label.as_deref().unwrap_or("chrome");
+    let fallback = chrome_label(&win_id);
+    let target_label = active_label.as_deref().unwrap_or(&fallback);
     if let Some(wv) = app.get_webview(target_label) {
         if wv.is_devtools_open() {
             wv.close_devtools();
@@ -149,18 +181,22 @@ pub fn cmd_open_devtools(app: AppHandle, state: State<'_, AppState>) -> Result<(
 #[tauri::command]
 pub async fn cmd_set_panel(
     app: AppHandle,
+    webview: Webview,
     state: State<'_, AppState>,
     panel: Option<String>,
 ) -> Result<(), String> {
+    let win_id = webview.window().label().to_string();
     {
         let mut guard = state.inner.lock().unwrap();
-        guard.active_panel = if guard.active_panel == panel {
-            None
-        } else {
-            panel
-        };
+        if let Some(win) = guard.window_mut(&win_id) {
+            win.active_panel = if win.active_panel == panel {
+                None
+            } else {
+                panel
+            };
+        }
     }
-    layout_webviews(&app);
+    layout_webviews_for_window(&app, &win_id);
     emit_state(&app);
     Ok(())
 }
@@ -368,12 +404,13 @@ pub async fn cmd_open_blocked_popup(
     tab_id: String,
     always_allow_site: Option<bool>,
 ) -> Result<(), String> {
-    let (popup_url, source_host) = {
+    let (win_id, popup_url, source_host) = {
         let mut inner = state.inner.lock().unwrap();
         let tab = inner
             .tab_mut(&tab_id)
             .ok_or_else(|| "Tab not found".to_string())?;
         (
+            tab.window_id.clone(),
             tab.last_blocked_popup.take(),
             extract_host(&tab.url).unwrap_or_default(),
         )
@@ -384,7 +421,7 @@ pub async fn cmd_open_blocked_popup(
     }
 
     if let Some(url) = popup_url {
-        let _ = create_tab(&app, Some(url), false, true);
+        let _ = create_tab_in_window(&app, &win_id, Some(url), false, true);
     } else {
         emit_state(&app);
     }
@@ -392,8 +429,8 @@ pub async fn cmd_open_blocked_popup(
 }
 
 #[tauri::command]
-pub async fn cmd_toggle_fullscreen(app: AppHandle) -> Result<bool, String> {
-    Ok(toggle_fullscreen_mode(&app))
+pub async fn cmd_toggle_fullscreen(app: AppHandle, webview: Webview) -> Result<bool, String> {
+    Ok(toggle_fullscreen_mode(&app, webview.window().label()))
 }
 
 // ---- Unified Download Manager (IDM + yt-dlp + Native BitTorrent) ----

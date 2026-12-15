@@ -58,11 +58,11 @@ Unduh langsung lewat **[GitHub Releases](https://github.com/vibrainstudioofficia
 
 | Platform | Paket | Ukuran | Tautan Unduh |
 | --- | --- | --- | --- |
-| **Windows 10 / 11 (x64)** | `ViBrowse-V1.2.12-Setup.exe` | **2.84 MB** | [GitHub Releases](https://github.com/vibrainstudioofficial/ViBrowse/releases/download/V1.2.12/ViBrowse-V1.2.12-Setup.exe) |
-| **Windows 10 / 11 (x64)** | `ViBrowse-V1.2.12-Portable.zip` | **3.40 MB** | [GitHub Releases](https://github.com/vibrainstudioofficial/ViBrowse/releases/download/V1.2.12/ViBrowse-V1.2.12-Portable.zip) |
+| **Windows 10 / 11 (x64)** | `ViBrowse-V1.2.12-Setup.exe` | **2.85 MB** | [GitHub Releases](https://github.com/vibrainstudioofficial/ViBrowse/releases/download/V1.2.12/ViBrowse-V1.2.12-Setup.exe) |
+| **Windows 10 / 11 (x64)** | `ViBrowse-V1.2.12-Portable.zip` | **3.41 MB** | [GitHub Releases](https://github.com/vibrainstudioofficial/ViBrowse/releases/download/V1.2.12/ViBrowse-V1.2.12-Portable.zip) |
 | **Linux Debian / Ubuntu (x64)** | `ViBrowse-V1.2.12-linux-amd64.deb` | **2.8 MB** | [GitHub Releases](https://github.com/vibrainstudioofficial/ViBrowse/releases/download/V1.2.12/ViBrowse-V1.2.12-linux-amd64.deb) |
 | **Linux Fedora / RHEL (x64)** | `ViBrowse-V1.2.12-linux-x86_64.rpm` | **3.0 MB** | [GitHub Releases](https://github.com/vibrainstudioofficial/ViBrowse/releases/download/V1.2.12/ViBrowse-V1.2.12-linux-x86_64.rpm) |
-| **Source Code (Compile Sendiri)** | `ViBrowse-V1.2.12-source.zip` | **213 KB** | [GitHub Releases](https://github.com/vibrainstudioofficial/ViBrowse/releases/download/V1.2.12/ViBrowse-V1.2.12-source.zip) |
+| **Source Code (Compile Sendiri)** | `ViBrowse-V1.2.12-source.zip` | **215 KB** | [GitHub Releases](https://github.com/vibrainstudioofficial/ViBrowse/releases/download/V1.2.12/ViBrowse-V1.2.12-source.zip) |
 
 ---
 
@@ -71,8 +71,8 @@ Unduh langsung lewat **[GitHub Releases](https://github.com/vibrainstudioofficia
 Seluruh riwayat lengkap tersedia di [**CHANGELOG.md**](CHANGELOG.md):
 
 ### `V1.2.12` (Terbaru)
-- **Single-Instance Guard & Fix Keyboard Jam**: Mencegah terbukanya 2 proses ViBrowse terpisah (penyebab keyboard macet di WebView2 & data tidak sinkron) dengan kernel lock + IPC handoff otomatis ke jendela utama + pemulihan fokus webview aktif.
-- **Manajemen Download Konsisten (SQLite WAL)**: Migrasi penyimpanan download ke SQLite WAL transaksional (auto-migrasi dari `downloads.json`), perbaikan tombol Resume/Retry pada task gagal, deduplikasi unduhan HTTP/Video/Torrent, & sinkronisasi otomatis dashboard Download Manager.
+- **Multi-Window dalam 1 Proses Tunggal (Fix Keyboard Jam)**: Membuka ViBrowse ke-2/ke-3 (atau tekan `Ctrl+N`) kini melahirkan **jendela baru yang independen** di dalam 1 proses tunggal (single-instance lock + IPC handoff) sehingga tidak lagi bentrok WebView2 `UserDataFolder` penyebab keyboard macet & seluruh data tetap sinkron.
+- **Manajemen Download Konsisten (SQLite WAL, Sinkron Lintas Jendela)**: Migrasi penyimpanan download ke SQLite WAL transaksional (auto-migrasi dari `downloads.json`), sinkronisasi real-time `dm-updated` ke semua jendela terbuka, perbaikan tombol Resume/Retry pada task gagal, & deduplikasi unduhan HTTP/Video/Torrent.
 
 ### `V1.2.11`
 - **Security Hardening (Zero UX Impact)**: Mengganti `cmd /C start` menjadi `explorer.exe` langsung pada fitur Buka File, validasi origin HTTPS resmi pada Auto-Update, mengaktifkan Content Security Policy (CSP) ketat pada UI, sanitasi URL Custom DNS (DoH) dari injeksi flag, serta mengaktifkan kembali verifikasi sertifikat TLS `yt-dlp`.

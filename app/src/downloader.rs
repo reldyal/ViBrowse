@@ -369,8 +369,19 @@ impl DownloadManager {
         if let Some(state) = app.try_state::<crate::state::AppState>() {
             state.dm.persist_if_due(force_persist);
             let tasks = state.dm.list_tasks();
-            let _ = app.emit_to("chrome", "dm-updated", tasks.clone());
-            let _ = app.emit_to("panel", "dm-updated", tasks);
+            let win_ids = state.inner.lock().unwrap().window_ids();
+            for win_id in win_ids {
+                let _ = app.emit_to(
+                    tauri::EventTarget::webview(crate::state::chrome_label(&win_id)),
+                    "dm-updated",
+                    tasks.clone(),
+                );
+                let _ = app.emit_to(
+                    tauri::EventTarget::webview(crate::state::panel_label(&win_id)),
+                    "dm-updated",
+                    tasks.clone(),
+                );
+            }
         }
     }
 

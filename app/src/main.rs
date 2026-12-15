@@ -14,10 +14,8 @@ mod util;
 use single_instance::{acquire_or_forward, AcquireOutcome};
 use state::AppState;
 use storage::Storage;
-use tabs::{create_tab, focus_active_webview, layout_webviews, start_tab_sleeper_loop};
-use tauri::webview::WebviewBuilder;
-use tauri::window::WindowBuilder;
-use tauri::{LogicalPosition, LogicalSize, Manager, WebviewUrl, WindowEvent};
+use tabs::{create_browser_window, layout_webviews, start_tab_sleeper_loop};
+use tauri::Manager;
 
 #[cfg(target_os = "windows")]
 fn apply_windows_doh_from_settings() {
@@ -104,87 +102,9 @@ fn main() {
             guard.start_listener(app.handle().clone());
             app.manage(AppState::new(storage, data_dir, guard));
 
-            let init_w = 1180.0;
-            let init_h = 680.0;
+            create_browser_window(app.handle(), initial_url, true)
+                .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?;
 
-            let window = WindowBuilder::new(app, "main")
-                .title("ViBrowse")
-                .inner_size(init_w, init_h)
-                .min_inner_size(640.0, 420.0)
-                .resizable(true)
-                .center()
-                .build()?;
-
-            #[cfg(target_os = "linux")]
-            {
-                use gtk::prelude::GtkWindowExt;
-                if let Ok(gtk_win) = window.gtk_window() {
-                    gtk_win.set_resizable(true);
-                    let geom = gdk::Geometry::new(
-                        640,
-                        420,
-                        0,
-                        0,
-                        0,
-                        0,
-                        0,
-                        0,
-                        0.0,
-                        0.0,
-                        gdk::Gravity::NorthWest,
-                    );
-                    gtk_win.set_geometry_hints(
-                        None::<&gtk::Widget>,
-                        Some(&geom),
-                        gdk::WindowHints::MIN_SIZE,
-                    );
-                }
-            }
-
-            window.add_child(
-                WebviewBuilder::new("chrome", WebviewUrl::App("index.html".into())),
-                LogicalPosition::new(0.0, 0.0),
-                LogicalSize::new(init_w, init_h),
-            )?;
-
-            let panel_wv = window.add_child(
-                WebviewBuilder::new("panel", WebviewUrl::App("index.html?view=panel".into())),
-                LogicalPosition::new(init_w - 360.0, 84.0),
-                LogicalSize::new(360.0, init_h - 84.0),
-            )?;
-            let _ = panel_wv.hide();
-
-            let app_resize = app.handle().clone();
-            window.on_window_event(move |event| match event {
-                WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => {
-                    layout_webviews(&app_resize);
-                }
-                WindowEvent::Focused(true) => {
-                    focus_active_webview(&app_resize);
-                }
-                WindowEvent::CloseRequested { .. } | WindowEvent::Destroyed => {
-                    if let Some(state) = app_resize.try_state::<AppState>() {
-                        state.dm.persist_now();
-                    }
-                }
-                _ => {}
-            });
-
-            if let Some(url) = initial_url {
-                if url.to_lowercase().starts_with("magnet:") {
-                    let _ = create_tab(app.handle(), Some(state::DOWNLOADS_URL.to_string()), false, true);
-                    let app_mag = app.handle().clone();
-                    tauri::async_runtime::spawn(async move {
-                        if let Some(state) = app_mag.try_state::<AppState>() {
-                            let _ = state.dm.start_torrent_download(app_mag.clone(), url).await;
-                        }
-                    });
-                } else {
-                    let _ = create_tab(app.handle(), Some(url), false, true);
-                }
-            } else {
-                let _ = create_tab(app.handle(), None, false, true);
-            }
             start_tab_sleeper_loop(app.handle().clone());
             tauri::async_runtime::spawn_blocking(default_browser::register_browser);
 
@@ -224,6 +144,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::get_state,
+            commands::cmd_new_window,
             commands::cmd_new_tab,
             commands::cmd_switch_tab,
             commands::cmd_close_tab,
