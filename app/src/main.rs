@@ -89,12 +89,8 @@ fn main() {
     let mut single_guard_slot = Some(single_guard);
 
     tauri::Builder::default()
-<<<<<<< HEAD
         .setup(move |app| {
-=======
-        .setup(|app| {
             i18n::init_i18n_db(app.handle());
->>>>>>> 9e09f5b (feat(i18n): add zero-dependency multi-language support with SQLite WAL)
             let data_dir = app
                 .path()
                 .app_data_dir()

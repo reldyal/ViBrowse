@@ -459,21 +459,18 @@ function renderDownloadsDashboard() {
           <span class="dm-tag">${escapeHtml(task.quality)}</span>
         </div>
         <div class="dm-task-actions">
-<<<<<<< HEAD
           ${task.status === 'downloading' ? `<button class="icon-btn" data-a="pause" title="Pause">${iconSvg('pause')}</button>` : ''}
           ${['paused', 'failed', 'canceled'].includes(task.status) ? `<button class="icon-btn" data-a="resume" title="Lanjutkan / Resume">${iconSvg('play')}</button>` : ''}
           ${['downloading', 'paused', 'queued'].includes(task.status) ? `<button class="icon-btn" data-a="cancel" title="Cancel">${iconSvg('close')}</button>` : ''}
           ${task.status === 'completed' ? `<button class="icon-btn" data-a="open" title="Buka File">${iconSvg('file')}</button>` : ''}
           <button class="icon-btn" data-a="folder" title="Buka Folder">${iconSvg('folder')}</button>
           <button class="icon-btn" data-a="remove" title="Hapus Unduhan">${iconSvg('trash')}</button>
-=======
           ${task.status === 'downloading' ? `<button class="icon-btn" data-a="pause" title="${escapeHtml(t('dm.pause'))}">${iconSvg('pause')}</button>` : ''}
           ${task.status === 'paused' ? `<button class="icon-btn" data-a="resume" title="${escapeHtml(t('dm.resume'))}">${iconSvg('play')}</button>` : ''}
           ${['downloading', 'paused', 'queued'].includes(task.status) ? `<button class="icon-btn" data-a="cancel" title="${escapeHtml(t('dialog.cancel'))}">${iconSvg('close')}</button>` : ''}
           ${task.status === 'completed' ? `<button class="icon-btn" data-a="open" title="${escapeHtml(t('dm.open_file'))}">${iconSvg('file')}</button>` : ''}
           <button class="icon-btn" data-a="folder" title="${escapeHtml(t('dm.open_folder'))}">${iconSvg('folder')}</button>
           <button class="icon-btn" data-a="remove" title="${escapeHtml(t('dm.remove'))}">${iconSvg('trash')}</button>
->>>>>>> 9e09f5b (feat(i18n): add zero-dependency multi-language support with SQLite WAL)
         </div>
       </div>
       <div class="dm-progress-track">
@@ -717,16 +714,13 @@ async function renderDownloadsPanel(body) {
         <div class="panel-item-title">${escapeHtml(task.filename)}</div>
         <div class="panel-item-sub">${task.status.toUpperCase()} • ${pct}% • ${fmtBytes(task.speed_bps)}/s</div>
       </div>
-<<<<<<< HEAD
       <div style="display:flex;gap:2px;flex-shrink:0;">
         ${task.status === 'downloading' ? `<button class="icon-btn" data-act="pause" title="Pause">${iconSvg('pause')}</button>` : ''}
         ${['paused', 'failed', 'canceled'].includes(task.status) ? `<button class="icon-btn" data-act="resume" title="Lanjutkan / Resume">${iconSvg('play')}</button>` : ''}
         <button class="icon-btn" data-act="folder" title="Buka Folder">${iconSvg('folder')}</button>
         <button class="icon-btn" data-act="remove" title="Hapus Unduhan">${iconSvg('trash')}</button>
       </div>
-=======
       <button class="icon-btn" data-act="folder" title="${escapeHtml(t('dm.open_folder'))}">${iconSvg('folder')}</button>
->>>>>>> 9e09f5b (feat(i18n): add zero-dependency multi-language support with SQLite WAL)
     `;
     const pBtn = el.querySelector('[data-act="pause"]');
     if (pBtn) pBtn.onclick = () => invoke('cmd_dm_pause', { id: task.id }).catch((e) => alert(String(e)));
@@ -900,15 +894,9 @@ function renderSettingsPanel(body) {
           ? escapeHtml(t('update.downloading', { version: '', progress: state.update_progress || 0 }))
           : state.available_update
             ? state.available_update.has_update
-<<<<<<< HEAD
-              ? `Versi baru ${escapeHtml(state.available_update.latest_version)} tersedia!`
-              : `ViBrowse ${escapeHtml(state.available_update.current_version)} sudah versi terbaru.`
-            : 'Versi terpasang: V1.2.12'
-=======
               ? escapeHtml(t('update.available', { latest: state.available_update.latest_version, current: state.available_update.current_version }))
               : escapeHtml(t('settings.up_to_date', { version: state.available_update.current_version }))
             : 'ViBrowse V1.2.12'
->>>>>>> 9e09f5b (feat(i18n): add zero-dependency multi-language support with SQLite WAL)
       }</div>
       <div class="panel-row">
         <button id="btn-settings-check-update" class="btn" style="flex:1;">${escapeHtml(t('settings.check_update'))}</button>
@@ -1014,6 +1002,7 @@ function renderSettingsPanel(body) {
     invoke('cmd_new_tab', { url: ABOUT_URL, incognito: false });
   };
 }
+
 
 function renderProfilesPanel(body) {
   const profiles = state.settings.profiles || [{ id: 'default', name: 'Default', color: '#3b82f6' }];
@@ -1155,11 +1144,7 @@ $('btn-update-install').onclick = () => invoke('cmd_install_update').catch((err)
 $('btn-update-release').onclick = () => {
   const url = state.available_update && state.available_update.release_url
     ? state.available_update.release_url
-<<<<<<< HEAD
     : 'https://github.com/vibrainstudioofficial/ViBrowse/releases/latest';
-=======
-    : 'https://github.com';
->>>>>>> 9e09f5b (feat(i18n): add zero-dependency multi-language support with SQLite WAL)
   invoke('cmd_new_tab', { url, incognito: false });
 };
 $('btn-update-close').onclick = () => invoke('cmd_dismiss_update_banner');
@@ -1331,7 +1316,6 @@ window.addEventListener('keydown', (e) => {
 let myWindowId = null;
 
 async function init() {
-<<<<<<< HEAD
   state = await invoke('get_state');
   myWindowId = state.window_id || null;
 
@@ -1342,12 +1326,12 @@ async function init() {
     state = ev.payload;
     renderAll();
   });
-=======
+
   if (window.i18n) {
     await window.i18n.init();
   }
+
   await listen('browser-state', (ev) => { state = ev.payload; renderAll(); });
->>>>>>> 9e09f5b (feat(i18n): add zero-dependency multi-language support with SQLite WAL)
   await listen('dm-updated', (ev) => {
     dmTasks = ev.payload;
     if (!IS_PANEL_VIEW) renderDownloadsDashboard();
