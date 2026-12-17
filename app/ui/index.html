@@ -270,45 +270,38 @@
           <div class="about-card">
             <h3 data-i18n="about.features_heading">Daftar Fitur Lengkap ViBrowse</h3>
             <ul class="about-feature-list">
-              <li><strong>Multi-Tab &amp; Auto Tab Sleeping (RAM Saver)</strong> — Tab tidak aktif otomatis di-unload untuk membebaskan RAM, dilengkapi tombol Sleep manual, Pin Tab, dan Reopen Closed Tab (<code>Ctrl+Shift+T</code>).</li>
-              <li><strong>Native Ad-Blocker &amp; Smart Popup Blocker</strong> — Memblokir script/iframe iklan di level WebView2 sebelum keluar ke jaringan, menetralisir overlay klik transparan, serta memblokir tab baru pop-under lintas domain dengan opsi pengecualian per situs.</li>
-              <li><strong>Download Manager Terpadu (IDM + Video + Torrent)</strong> — Akselerator HTTP/HTTPS hingga 16 koneksi paralel, Video/Media Sniffer otomatis (<code>.mp4</code>/<code>.m3u8</code>), YouTube/1000+ situs via <code>yt-dlp</code> (1-klik install), dan Native Rust BitTorrent/Magnet (<code>librqbit</code>).</li>
-              <li><strong>Mode Incognito / Private Browsing</strong> — Profil terisolasi <code>InPrivate</code> tanpa menyimpan cookies, cache, maupun riwayat penjelajahan (<code>Ctrl+Shift+N</code>).</li>
-              <li><strong>Bookmarks, History &amp; Omnibox SQLite Lokal</strong> — Penyimpanan cepat SQLite WAL dengan Bookmarks Bar (<code>Ctrl+Shift+B</code>), Quick Access, dan autocomplete cerdas.</li>
-              <li><strong>True Monitor Fullscreen &amp; DevTools</strong> — Mendukung fullscreen video penuh satu layar monitor, toggle <code>F11</code>, Chrome DevTools (<code>F12</code>), Zoom, dan seluruh shortcut ala Chrome.</li>
-              <li><strong>Light Mode &amp; Dark Mode + Modern SVG UI</strong> — Beralih tema terang/gelap instan dari toolbar atau Settings dengan ikon vektor tajam di segala DPI.</li>
+              <li><strong data-i18n="about.feat_tabs_title">Multi-Tab &amp; Auto Tab Sleeping (RAM Saver)</strong> — <span data-i18n="about.feat_tabs_desc">Tab tidak aktif otomatis di-unload untuk membebaskan RAM, dilengkapi tombol Sleep manual, Pin Tab, dan Reopen Closed Tab (Ctrl+Shift+T).</span></li>
+              <li><strong data-i18n="about.feat_adblock_title">Native Ad-Blocker &amp; Smart Popup Blocker</strong> — <span data-i18n="about.feat_adblock_desc">Memblokir script/iframe iklan di level WebView2 sebelum keluar ke jaringan, menetralisir overlay klik transparan, serta memblokir tab baru pop-under lintas domain dengan opsi pengecualian per situs.</span></li>
+              <li><strong data-i18n="about.feat_dm_title">Download Manager Terpadu (IDM + Video + Torrent)</strong> — <span data-i18n="about.feat_dm_desc">Akselerator HTTP/HTTPS hingga 16 koneksi paralel, Video/Media Sniffer otomatis (.mp4/.m3u8), YouTube/1000+ situs via yt-dlp (1-klik install), dan Native Rust BitTorrent/Magnet (librqbit).</span></li>
+              <li><strong data-i18n="about.feat_incognito_title">Mode Incognito / Private Browsing</strong> — <span data-i18n="about.feat_incognito_desc">Profil terisolasi InPrivate tanpa menyimpan cookies, cache, maupun riwayat penjelajahan (Ctrl+Shift+N).</span></li>
+              <li><strong data-i18n="about.feat_sqlite_title">Bookmarks, History &amp; Omnibox SQLite Lokal</strong> — <span data-i18n="about.feat_sqlite_desc">Penyimpanan cepat SQLite WAL dengan Bookmarks Bar (Ctrl+Shift+B), Quick Access, dan autocomplete cerdas.</span></li>
+              <li><strong data-i18n="about.feat_fullscreen_title">True Monitor Fullscreen &amp; DevTools</strong> — <span data-i18n="about.feat_fullscreen_desc">Mendukung fullscreen video penuh satu layar monitor, toggle F11, Chrome DevTools (F12), Zoom, dan seluruh shortcut ala Chrome.</span></li>
+              <li><strong data-i18n="about.feat_theme_title">Light Mode &amp; Dark Mode + Modern SVG UI</strong> — <span data-i18n="about.feat_theme_desc">Beralih tema terang/gelap instan dari toolbar atau Settings dengan ikon vektor tajam di segala DPI.</span></li>
             </ul>
           </div>
 
           <div class="about-grid">
             <div class="about-card">
-              <h3>Rendering Engine</h3>
-              <p class="muted">WebView2 (Chromium Blink + V8) berbagi runtime OS — 100% kompatibel situs modern, YouTube, WebGL &amp; DevTools tanpa bloatware.</p>
+              <h3 data-i18n="about.card_engine_title">Rendering Engine</h3>
+              <p class="muted" data-i18n="about.card_engine_desc">WebView2 (Chromium Blink + V8) berbagi runtime OS — 100% kompatibel situs modern, YouTube, WebGL &amp; DevTools tanpa bloatware.</p>
             </div>
             <div class="about-card">
-              <h3>RAM Saver &amp; Tab Sleeping</h3>
-              <p class="muted">Tab tidak aktif otomatis di-unload oleh Tokio background worker untuk menghemat RAM tanpa kehilangan URL maupun posisi tab.</p>
+              <h3 data-i18n="about.card_ram_title">RAM Saver &amp; Tab Sleeping</h3>
+              <p class="muted" data-i18n="about.card_ram_desc">Tab tidak aktif otomatis di-unload oleh Tokio background worker untuk menghemat RAM tanpa kehilangan URL maupun posisi tab.</p>
             </div>
             <div class="about-card">
-              <h3>Ad &amp; Smart Popup Blocker</h3>
-              <p class="muted">Native WebView2 WebResourceRequested filter + pelindung pop-under lintas domain dengan pengecualian per situs.</p>
+              <h3 data-i18n="about.card_adblock_title">Ad &amp; Smart Popup Blocker</h3>
+              <p class="muted" data-i18n="about.card_adblock_desc">Native WebView2 WebResourceRequested filter + pelindung pop-under lintas domain dengan pengecualian per situs.</p>
             </div>
             <div class="about-card">
-              <h3>IDM + Video + BitTorrent</h3>
-              <p class="muted">Download Manager 16-koneksi paralel, Video/Media Sniffer, yt-dlp (1000+ situs), dan Native Rust BitTorrent (librqbit).</p>
+              <h3 data-i18n="about.card_dm_title">IDM + Video + BitTorrent</h3>
+              <p class="muted" data-i18n="about.card_dm_desc">Download Manager 16-koneksi paralel, Video/Media Sniffer, yt-dlp (1000+ situs), dan Native Rust BitTorrent (librqbit).</p>
             </div>
           </div>
 
           <div class="about-card">
             <h3 data-i18n="about.build_info">Informasi Build &amp; Sesi</h3>
             <div class="about-kv">
-              <span>Versi Aplikasi</span><strong>V1.2.12 (1.2.12)</strong>
-              <span>Backend</span><strong>Rust 2021 + Tauri v2</strong>
-              <span>Penyimpanan Lokal</span><strong>SQLite WAL (rusqlite bundled)</strong>
-              <span>BitTorrent Engine</span><strong>librqbit 8.1 (Native Rust)</strong>
-              <span>Mode Tema</span><strong id="about-theme-val">Dark</strong>
-              <span>Iklan &amp; Tracker Diblokir</span><strong id="about-blocked-val">0</strong>
-              <span>Estimasi RAM Dihemat</span><strong id="about-ram-val">0 MB</strong>
               <span data-i18n="about.app_version">Versi Aplikasi</span><strong>V1.2.12 (1.2.12)</strong>
               <span data-i18n="about.backend">Backend</span><strong>Rust 2021 + Tauri v2</strong>
               <span data-i18n="about.local_storage">Penyimpanan Lokal</span><strong>SQLite WAL (rusqlite bundled)</strong>
@@ -348,12 +341,12 @@
   <!-- DOWNLOAD DELETE CONFIRMATION MODAL -->
   <div id="dm-delete-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="dm-del-title">
     <div class="modal-card">
-      <h3 id="dm-del-title">Hapus Riwayat Unduhan</h3>
+      <h3 id="dm-del-title" data-i18n="dialog.delete_title">Hapus Riwayat Unduhan</h3>
       <p id="dm-del-desc" class="muted"></p>
       <div class="modal-actions">
-        <button id="dm-del-list-only" class="btn btn-primary">Hapus Daftar Saja</button>
-        <button id="dm-del-with-files" class="btn btn-danger">Hapus Daftar &amp; File</button>
-        <button id="dm-del-cancel" class="btn">Batal</button>
+        <button id="dm-del-list-only" class="btn btn-primary" data-i18n="dialog.delete_list_only">Hapus Daftar Saja</button>
+        <button id="dm-del-with-files" class="btn btn-danger" data-i18n="dialog.delete_with_file">Hapus Daftar &amp; File</button>
+        <button id="dm-del-cancel" class="btn" data-i18n="dialog.cancel">Batal</button>
       </div>
     </div>
   </div>
