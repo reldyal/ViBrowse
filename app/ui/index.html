@@ -15,14 +15,14 @@
       <div id="tab-strip">
         <div id="tabs-container"></div>
         <div id="tab-actions">
-          <button id="btn-new-tab" class="icon-btn" title="New Tab (Ctrl+T)">
+          <button id="btn-new-tab" class="icon-btn" title="New Tab (Ctrl+T)" data-i18n-title="tab.new">
             <svg class="ui-icon" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
           </button>
-          <button id="btn-new-incognito" class="icon-btn incognito-accent" title="New Incognito Tab (Ctrl+Shift+N)">
+          <button id="btn-new-incognito" class="icon-btn incognito-accent" title="New Incognito Tab (Ctrl+Shift+N)" data-i18n-title="window.incognito">
             <svg class="ui-icon" viewBox="0 0 24 24"><path d="M2 12h20"/><path d="M6 12l2-6h8l2 6"/><circle cx="8" cy="17" r="3"/><circle cx="16" cy="17" r="3"/><path d="M11 17h2"/></svg>
           </button>
         </div>
-        <div id="ram-pill" title="Click to sleep all inactive tabs and free RAM">
+        <div id="ram-pill" title="Click to sleep all inactive tabs and free RAM" data-i18n-title="settings.sleep_all_now">
           <span class="ram-dot"></span>
           <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
           <span id="ram-pill-text">RAM Saver</span>
@@ -32,16 +32,16 @@
       <!-- NAVIGATION TOOLBAR (46px) -->
       <div id="nav-toolbar">
         <div class="nav-group">
-          <button id="btn-back" class="icon-btn" title="Back (Alt+Left)">
+          <button id="btn-back" class="icon-btn" title="Back (Alt+Left)" data-i18n-title="nav.back">
             <svg class="ui-icon" viewBox="0 0 24 24"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg>
           </button>
-          <button id="btn-forward" class="icon-btn" title="Forward (Alt+Right)">
+          <button id="btn-forward" class="icon-btn" title="Forward (Alt+Right)" data-i18n-title="nav.forward">
             <svg class="ui-icon" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5l7 7-7 7"/></svg>
           </button>
-          <button id="btn-reload" class="icon-btn" title="Reload (Ctrl+R)">
+          <button id="btn-reload" class="icon-btn" title="Reload (Ctrl+R)" data-i18n-title="nav.reload">
             <svg class="ui-icon" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
           </button>
-          <button id="btn-home" class="icon-btn" title="New Tab">
+          <button id="btn-home" class="icon-btn" title="New Tab" data-i18n-title="nav.home">
             <svg class="ui-icon" viewBox="0 0 24 24"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5"/></svg>
           </button>
         </div>
@@ -56,8 +56,9 @@
             autocomplete="off"
             spellcheck="false"
             placeholder="Search Google or type a URL..."
+            data-i18n-placeholder="omnibox.placeholder"
           />
-          <button id="btn-bookmark" class="omnibox-btn" title="Bookmark this page (Ctrl+D)">
+          <button id="btn-bookmark" class="omnibox-btn" title="Bookmark this page (Ctrl+D)" data-i18n-title="bookmarks.add">
             <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
           </button>
           <div id="omnibox-dropdown" class="hidden"></div>
@@ -72,31 +73,31 @@
             <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/></svg>
             <span>Popup</span>
           </button>
-          <button id="btn-adblock" data-panel="adblock" data-panel-btn="adblock" class="tool-btn" title="Ad &amp; Popup Blocker">
+          <button id="btn-adblock" data-panel="adblock" data-panel-btn="adblock" class="tool-btn" title="Ad &amp; Popup Blocker" data-i18n-title="adblock.title">
             <svg class="ui-icon" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
             <span id="adblock-count" class="badge">0</span>
           </button>
-          <button id="btn-panel-bookmarks" data-panel="bookmarks" data-panel-btn="bookmarks" class="icon-btn" title="Bookmarks">
+          <button id="btn-panel-bookmarks" data-panel="bookmarks" data-panel-btn="bookmarks" class="icon-btn" title="Bookmarks" data-i18n-title="bookmarks.title">
             <svg class="ui-icon" viewBox="0 0 24 24"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
           </button>
-          <button id="btn-panel-history" data-panel="history" data-panel-btn="history" class="icon-btn" title="History (Ctrl+H)">
+          <button id="btn-panel-history" data-panel="history" data-panel-btn="history" class="icon-btn" title="History (Ctrl+H)" data-i18n-title="history.title">
             <svg class="ui-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
           </button>
-          <button id="btn-panel-downloads" data-panel="downloads" data-panel-btn="downloads" class="icon-btn" title="Downloads (Ctrl+J)">
+          <button id="btn-panel-downloads" data-panel="downloads" data-panel-btn="downloads" class="icon-btn" title="Downloads (Ctrl+J)" data-i18n-title="dm.title">
             <svg class="ui-icon" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
           </button>
-          <button id="btn-devtools" class="icon-btn" title="DevTools (F12)">
+          <button id="btn-devtools" class="icon-btn" title="DevTools (F12)" data-i18n-title="window.devtools">
             <svg class="ui-icon" viewBox="0 0 24 24"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
           </button>
           <button id="btn-theme-toggle" class="icon-btn" title="Switch Light / Dark Mode">
             <svg class="ui-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
           </button>
-          <button id="btn-panel-profiles" data-panel="profiles" data-panel-btn="profiles" class="tool-btn profile-pill" title="Profile Management &amp; Clear Cache">
+          <button id="btn-panel-profiles" data-panel="profiles" data-panel-btn="profiles" class="tool-btn profile-pill" title="Profile Management &amp; Clear Cache" data-i18n-title="profiles.title">
             <span id="profile-dot" class="profile-dot"></span>
             <span id="profile-name">Default</span>
           </button>
-          <button id="btn-panel-settings" data-panel="settings" data-panel-btn="settings" class="icon-btn" title="Settings">
-            <svg class="ui-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.66 0-1.25.4-1.51 1z"/></svg>
+          <button id="btn-panel-settings" data-panel="settings" data-panel-btn="settings" class="icon-btn" title="Settings" data-i18n-title="settings.title">
+            <svg class="ui-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l-.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.66 0-1.25.4-1.51 1z"/></svg>
           </button>
         </div>
       </div>
@@ -106,11 +107,11 @@
 
       <!-- DEFAULT BROWSER BANNER (34px, Chrome-style) -->
       <div id="default-browser-banner" class="default-banner hidden">
-        <span class="default-banner-text">ViBrowse belum menjadi browser default Anda.</span>
+        <span class="default-banner-text" data-i18n="banner.default_browser">ViBrowse belum menjadi browser default Anda.</span>
         <div class="default-banner-actions">
-          <button id="btn-set-default" class="btn btn-primary btn-banner">Jadikan Default</button>
-          <button id="btn-default-never" class="btn btn-banner">Jangan tanya lagi</button>
-          <button id="btn-default-close" class="icon-btn" title="Tutup untuk sesi ini">
+          <button id="btn-set-default" class="btn btn-primary btn-banner" data-i18n="banner.set_default">Jadikan Default</button>
+          <button id="btn-default-never" class="btn btn-banner" data-i18n="banner.never_ask">Jangan tanya lagi</button>
+          <button id="btn-default-close" class="icon-btn" title="Tutup untuk sesi ini" data-i18n-title="banner.dismiss">
             <svg class="ui-icon ui-icon-xs" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
           </button>
         </div>
@@ -118,11 +119,11 @@
 
       <!-- AUTO UPDATE BANNER (34px, Chrome-style) -->
       <div id="update-banner" class="default-banner update-banner hidden">
-        <span id="update-banner-text" class="default-banner-text">Versi baru ViBrowse tersedia!</span>
+        <span id="update-banner-text" class="default-banner-text" data-i18n="banner.update_available">Versi baru ViBrowse tersedia!</span>
         <div class="default-banner-actions">
-          <button id="btn-update-install" class="btn btn-primary btn-banner">Update Sekarang</button>
-          <button id="btn-update-release" class="btn btn-banner">Lihat Rilis</button>
-          <button id="btn-update-close" class="icon-btn" title="Tutup">
+          <button id="btn-update-install" class="btn btn-primary btn-banner" data-i18n="update.now">Update Sekarang</button>
+          <button id="btn-update-release" class="btn btn-banner" data-i18n="banner.view_release">Lihat Rilis</button>
+          <button id="btn-update-close" class="icon-btn" title="Tutup" data-i18n-title="banner.dismiss">
             <svg class="ui-icon ui-icon-xs" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
           </button>
         </div>
@@ -138,7 +139,7 @@
             <img src="logo.webp" alt="ViBrowse Logo" class="ntp-logo" />
             <div>
               <h1 id="ntp-heading">ViBrowse</h1>
-              <p id="ntp-sub" class="muted">Lightweight Rust Browser • Full Chrome Compatibility</p>
+              <p id="ntp-sub" class="muted" data-i18n="ntp.default_sub">Lightweight Rust Browser • Full Chrome Compatibility</p>
             </div>
           </div>
 
@@ -151,30 +152,31 @@
               type="text"
               autocomplete="off"
               placeholder="Search the web or enter a URL..."
+              data-i18n-placeholder="ntp.search_placeholder"
             />
-            <button type="submit">Go</button>
+            <button type="submit" data-i18n="ntp.search_btn">Go</button>
           </form>
 
           <div class="ntp-stats">
             <div class="stat-card">
               <div class="stat-value" id="stat-active">0</div>
-              <div class="stat-label">Active WebViews</div>
+              <div class="stat-label" data-i18n="ntp.stat_active">Active WebViews</div>
             </div>
             <div class="stat-card">
               <div class="stat-value accent-blue" id="stat-sleeping">0</div>
-              <div class="stat-label">Sleeping Tabs</div>
+              <div class="stat-label" data-i18n="ntp.stat_sleeping">Sleeping Tabs</div>
             </div>
             <div class="stat-card">
               <div class="stat-value accent-green" id="stat-ram">0 MB</div>
-              <div class="stat-label">Est. RAM Saved</div>
+              <div class="stat-label" data-i18n="ntp.stat_ram">Est. RAM Saved</div>
             </div>
             <div class="stat-card">
               <div class="stat-value accent-purple" id="stat-blocked">0</div>
-              <div class="stat-label">Ads / Trackers Blocked</div>
+              <div class="stat-label" data-i18n="ntp.stat_blocked">Ads / Trackers Blocked</div>
             </div>
           </div>
 
-          <div class="ntp-section-title">Quick Access</div>
+          <div class="ntp-section-title" data-i18n="ntp.quick_access">Quick Access</div>
           <div id="ntp-dials" class="ntp-dials"></div>
         </div>
       </section>
@@ -188,8 +190,8 @@
                 <svg class="ui-icon ui-icon-lg" viewBox="0 0 24 24"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
               </span>
               <div>
-                <h1>ViBrowse Download Manager</h1>
-                <p class="muted">IDM Multi-Connection Accelerator • YouTube/1000+ Video • Native BitTorrent P2P</p>
+                <h1 data-i18n="dm.page_title">ViBrowse Download Manager</h1>
+                <p class="muted" data-i18n="dm.page_sub">IDM Multi-Connection Accelerator • YouTube/1000+ Video • Native BitTorrent P2P</p>
               </div>
             </div>
             <div id="dm-engine-badges" class="dm-badges"></div>
@@ -200,34 +202,34 @@
             <div class="dm-mode-tabs">
               <button class="dm-mode-btn active" data-mode="http">
                 <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
-                <span>File / IDM</span>
+                <span data-i18n="dm.mode_http">File / IDM</span>
               </button>
               <button class="dm-mode-btn" data-mode="video">
                 <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><polygon points="10 9 15 12 10 15 10 9"/></svg>
-                <span>YouTube</span>
+                <span data-i18n="dm.mode_video">YouTube</span>
               </button>
               <button class="dm-mode-btn" data-mode="torrent">
                 <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24"><path d="M6 15V7a6 6 0 1 1 12 0v8"/><path d="M6 15h4v4H6z"/><path d="M14 15h4v4h-4z"/></svg>
-                <span>Torrent / Magnet</span>
+                <span data-i18n="dm.mode_torrent">Torrent / Magnet</span>
               </button>
             </div>
             <form id="dm-add-form" class="dm-add-row">
-              <input id="dm-url-input" class="panel-search" placeholder="Tempel URL file (HTTP/HTTPS), YouTube/TikTok, atau Magnet link..." />
+              <input id="dm-url-input" class="panel-search" placeholder="Tempel URL file (HTTP/HTTPS), YouTube/TikTok, atau Magnet link..." data-i18n-placeholder="dm.new_url_placeholder" />
               <select id="dm-conns-select" class="setting-select" title="Parallel IDM connections">
-                <option value="4">4 Koneksi</option>
-                <option value="8" selected>8 Koneksi (IDM)</option>
-                <option value="16">16 Koneksi</option>
+                <option value="4" data-i18n="dm.conn_4">4 Koneksi</option>
+                <option value="8" selected data-i18n="dm.conn_8">8 Koneksi (IDM)</option>
+                <option value="16" data-i18n="dm.conn_16">16 Koneksi</option>
               </select>
-              <select id="dm-quality-select" class="setting-select hidden" title="Video quality">
-                <option value="best">Best MP4</option>
+              <select id="dm-quality-select" class="setting-select hidden" title="Video quality" data-i18n-title="dm.select_quality">
+                <option value="best" data-i18n="dm.video.quality_best">Best MP4</option>
                 <option value="1080p">1080p MP4</option>
                 <option value="720p">720p MP4</option>
                 <option value="480p">480p MP4</option>
-                <option value="audio">Audio Only (MP3)</option>
+                <option value="audio" data-i18n="dm.video.audio_mp3">Audio Only (MP3)</option>
               </select>
               <button type="submit" class="btn btn-primary btn-with-icon">
                 <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-                <span>Mulai Unduh</span>
+                <span data-i18n="dm.start">Mulai Unduh</span>
               </button>
             </form>
             <div id="dm-add-error" class="dm-error hidden"></div>
@@ -236,14 +238,14 @@
           <!-- FILTER BAR -->
           <div class="dm-filter-bar">
             <div class="dm-filters">
-              <button class="dm-filter-btn active" data-filter="all">Semua</button>
-              <button class="dm-filter-btn" data-filter="active">Aktif</button>
-              <button class="dm-filter-btn" data-filter="http">File (IDM)</button>
-              <button class="dm-filter-btn" data-filter="video">Video</button>
-              <button class="dm-filter-btn" data-filter="torrent">Torrent</button>
-              <button class="dm-filter-btn" data-filter="completed">Selesai</button>
+              <button class="dm-filter-btn active" data-filter="all" data-i18n="dm.filter_all">Semua</button>
+              <button class="dm-filter-btn" data-filter="active" data-i18n="dm.filter_active">Aktif</button>
+              <button class="dm-filter-btn" data-filter="http" data-i18n="dm.filter_http">File (IDM)</button>
+              <button class="dm-filter-btn" data-filter="video" data-i18n="dm.filter_video">Video</button>
+              <button class="dm-filter-btn" data-filter="torrent" data-i18n="dm.filter_torrent">Torrent</button>
+              <button class="dm-filter-btn" data-filter="completed" data-i18n="dm.filter_completed">Selesai</button>
             </div>
-            <button id="dm-btn-clear-done" class="btn btn-danger">Bersihkan Selesai</button>
+            <button id="dm-btn-clear-done" class="btn btn-danger" data-i18n="dm.clear_completed">Bersihkan Selesai</button>
           </div>
 
           <!-- DOWNLOAD TASK LIST -->
@@ -261,12 +263,12 @@
                 <h1>ViBrowse</h1>
                 <span class="about-version">V1.2.12</span>
               </div>
-              <p class="muted">Lightweight, Low-RAM, Chrome-Compatible Desktop Browser Built with Rust &amp; Tauri v2</p>
+              <p class="muted" data-i18n="about.subtitle">Lightweight, Low-RAM, Chrome-Compatible Desktop Browser Built with Rust &amp; Tauri v2</p>
             </div>
           </div>
 
           <div class="about-card">
-            <h3>Daftar Fitur Lengkap ViBrowse</h3>
+            <h3 data-i18n="about.features_heading">Daftar Fitur Lengkap ViBrowse</h3>
             <ul class="about-feature-list">
               <li><strong>Multi-Tab &amp; Auto Tab Sleeping (RAM Saver)</strong> — Tab tidak aktif otomatis di-unload untuk membebaskan RAM, dilengkapi tombol Sleep manual, Pin Tab, dan Reopen Closed Tab (<code>Ctrl+Shift+T</code>).</li>
               <li><strong>Native Ad-Blocker &amp; Smart Popup Blocker</strong> — Memblokir script/iframe iklan di level WebView2 sebelum keluar ke jaringan, menetralisir overlay klik transparan, serta memblokir tab baru pop-under lintas domain dengan opsi pengecualian per situs.</li>
@@ -298,8 +300,9 @@
           </div>
 
           <div class="about-card">
-            <h3>Informasi Build &amp; Sesi</h3>
+            <h3 data-i18n="about.build_info">Informasi Build &amp; Sesi</h3>
             <div class="about-kv">
+<<<<<<< HEAD
               <span>Versi Aplikasi</span><strong>V1.2.12 (1.2.12)</strong>
               <span>Backend</span><strong>Rust 2021 + Tauri v2</strong>
               <span>Penyimpanan Lokal</span><strong>SQLite WAL (rusqlite bundled)</strong>
@@ -307,17 +310,26 @@
               <span>Mode Tema</span><strong id="about-theme-val">Dark</strong>
               <span>Iklan &amp; Tracker Diblokir</span><strong id="about-blocked-val">0</strong>
               <span>Estimasi RAM Dihemat</span><strong id="about-ram-val">0 MB</strong>
+=======
+              <span data-i18n="about.app_version">Versi Aplikasi</span><strong>V1.2.12 (1.2.12)</strong>
+              <span data-i18n="about.backend">Backend</span><strong>Rust 2021 + Tauri v2</strong>
+              <span data-i18n="about.local_storage">Penyimpanan Lokal</span><strong>SQLite WAL (rusqlite bundled)</strong>
+              <span data-i18n="about.torrent_engine">BitTorrent Engine</span><strong>librqbit 8.1 (Native Rust)</strong>
+              <span data-i18n="about.theme_mode">Mode Tema</span><strong id="about-theme-val">Dark</strong>
+              <span data-i18n="about.ads_blocked">Iklan &amp; Tracker Diblokir</span><strong id="about-blocked-val">0</strong>
+              <span data-i18n="about.ram_saved">Estimasi RAM Dihemat</span><strong id="about-ram-val">0 MB</strong>
+>>>>>>> 9e09f5b (feat(i18n): add zero-dependency multi-language support with SQLite WAL)
             </div>
           </div>
 
           <div class="panel-row">
             <button id="about-open-dm" class="btn btn-primary btn-with-icon">
               <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
-              <span>Buka Download Manager</span>
+              <span data-i18n="dm.open_dashboard">Buka Download Manager</span>
             </button>
             <button id="about-open-settings" class="btn btn-with-icon">
-              <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.66 0-1.25.4-1.51 1z"/></svg>
-              <span>Buka Settings</span>
+              <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l-.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.66 0-1.25.4-1.51 1z"/></svg>
+              <span data-i18n="settings.title">Buka Settings</span>
             </button>
           </div>
         </div>
@@ -327,7 +339,7 @@
       <aside id="side-panel" class="hidden">
         <div class="panel-header">
           <h2 id="panel-title">Panel</h2>
-          <button id="btn-close-panel" class="icon-btn" title="Close panel">
+          <button id="btn-close-panel" class="icon-btn" title="Close panel" data-i18n-title="banner.dismiss">
             <svg class="ui-icon" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
           </button>
         </div>
@@ -336,6 +348,7 @@
     </main>
   </div>
 
+<<<<<<< HEAD
   <!-- DOWNLOAD DELETE CONFIRMATION MODAL -->
   <div id="dm-delete-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="dm-del-title">
     <div class="modal-card">
@@ -349,6 +362,9 @@
     </div>
   </div>
 
+=======
+  <script src="i18n.js"></script>
+>>>>>>> 9e09f5b (feat(i18n): add zero-dependency multi-language support with SQLite WAL)
   <script src="app.js"></script>
 </body>
 </html>

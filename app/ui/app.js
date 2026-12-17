@@ -16,6 +16,7 @@ let dmFilter = 'all';
 let bookmarksCache = [];
 
 const $ = (id) => document.getElementById(id);
+const t = (key, params) => (window.i18n ? window.i18n.t(key, params) : key);
 
 const ICONS = {
   search: '<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/>',
@@ -27,7 +28,7 @@ const ICONS = {
   history: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>',
   shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',
-  settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.66 0-1.25.4-1.51 1z"/>',
+  settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l-.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.66 0-1.25.4-1.51 1z"/>',
   sleep: '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>',
   pin: '<path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16h14v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>',
   close: '<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>',
@@ -43,8 +44,6 @@ const ICONS = {
   sun: '<circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>',
   info: '<circle cx="12" cy="12" r="9"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/>',
 };
-
-// ---- HELPERS ----
 
 function iconSvg(name, sizeClass = 'ui-icon-sm', extraClass = '') {
   return `<svg class="ui-icon ${sizeClass} ${extraClass}" viewBox="0 0 24 24">${ICONS[name] || ''}</svg>`;
@@ -111,8 +110,6 @@ function fmtEta(secs) {
   return `${s}d`;
 }
 
-// ---- CHROME RENDERING ----
-
 function renderTabs() {
   const container = $('tabs-container');
   container.innerHTML = '';
@@ -121,7 +118,7 @@ function renderTabs() {
     const isActive = tab.id === state.active_tab_id;
     const el = document.createElement('div');
     el.className = `tab${isActive ? ' active' : ''}${tab.is_incognito ? ' incognito' : ''}${tab.is_sleeping ? ' sleeping' : ''}`;
-    el.title = `${tab.title}\n${tab.url}${tab.is_sleeping ? '\n(Sleeping — click to wake)' : ''}`;
+    el.title = `${tab.title}\n${tab.url}${tab.is_sleeping ? `\n${t('tab.sleeping_hint')}` : ''}`;
 
     if (tab.is_loading) {
       const sp = document.createElement('span');
@@ -146,13 +143,13 @@ function renderTabs() {
 
     const titleEl = document.createElement('span');
     titleEl.className = 'tab-title';
-    titleEl.textContent = tab.title || 'New Tab';
+    titleEl.textContent = tab.title || t('tab.new');
     el.appendChild(titleEl);
 
     if (!isActive && !tab.is_sleeping && !isInternal(tab.url)) {
       const sleepBtn = document.createElement('button');
       sleepBtn.className = 'tab-btn';
-      sleepBtn.title = 'Sleep tab to free RAM';
+      sleepBtn.title = t('tab.sleep_btn');
       sleepBtn.innerHTML = iconSvg('sleep', 'ui-icon-xs');
       sleepBtn.onclick = (e) => { e.stopPropagation(); invoke('cmd_sleep_tab', { tabId: tab.id }); };
       el.appendChild(sleepBtn);
@@ -160,7 +157,7 @@ function renderTabs() {
 
     const closeBtn = document.createElement('button');
     closeBtn.className = 'tab-btn';
-    closeBtn.title = 'Close tab (Ctrl+W)';
+    closeBtn.title = t('tab.close_shortcut');
     closeBtn.innerHTML = iconSvg('close', 'ui-icon-xs');
     closeBtn.onclick = (e) => { e.stopPropagation(); invoke('cmd_close_tab', { tabId: tab.id }); };
     el.appendChild(closeBtn);
@@ -190,18 +187,18 @@ function renderToolbar() {
   if (tab && tab.is_incognito) {
     secBadge.classList.add('incognito');
     secBadge.innerHTML = iconSvg('incognito');
-    secBadge.title = 'Incognito Mode — History is not saved';
+    secBadge.title = t('omnibox.incognito_hint');
   } else if (tab && tab.url.startsWith('https://')) {
     secBadge.classList.add('secure');
     secBadge.innerHTML = iconSvg('lock');
-    secBadge.title = 'Secure HTTPS connection';
+    secBadge.title = t('omnibox.security.https');
   } else if (tab && tab.url.startsWith('http://')) {
     secBadge.classList.add('warn');
     secBadge.innerHTML = iconSvg('warn');
-    secBadge.title = 'Not secure (HTTP)';
+    secBadge.title = t('omnibox.security.http');
   } else {
     secBadge.innerHTML = iconSvg('search');
-    secBadge.title = 'Search or enter URL';
+    secBadge.title = t('omnibox.search_hint');
   }
 
   const isBm = Boolean(tab && tab.is_bookmarked);
@@ -231,13 +228,13 @@ function renderToolbar() {
       const txt = $('update-banner-text');
       const installBtn = $('btn-update-install');
       if (state.update_downloading) {
-        txt.textContent = `Mengunduh ViBrowse ${upd.latest_version}... ${state.update_progress || 0}%`;
+        txt.textContent = t('update.downloading', { version: upd.latest_version, progress: state.update_progress || 0 });
         installBtn.disabled = true;
         installBtn.textContent = `${state.update_progress || 0}%`;
       } else {
-        txt.textContent = `Versi baru ViBrowse ${upd.latest_version} tersedia! (Saat ini: ${upd.current_version})`;
+        txt.textContent = t('update.available', { latest: upd.latest_version, current: upd.current_version });
         installBtn.disabled = false;
-        installBtn.textContent = 'Update Sekarang';
+        installBtn.textContent = t('update.now');
       }
     }
   }
@@ -253,7 +250,7 @@ function renderToolbar() {
     }
   }
   if (tab && tab.last_blocked_popup) {
-    popupBtn.title = `Popup diblokir: ${tab.last_blocked_popup} — Klik untuk kelola/buka`;
+    popupBtn.title = t('popup.blocked_title', { url: tab.last_blocked_popup });
   }
 
   document.querySelectorAll('[data-panel-btn]').forEach((btn) => {
@@ -264,12 +261,12 @@ function renderToolbar() {
   const themeBtn = $('btn-theme-toggle');
   if (themeBtn) {
     themeBtn.innerHTML = iconSvg(isLight ? 'sleep' : 'sun', 'ui-icon');
-    themeBtn.title = isLight ? 'Switch to Dark Mode' : 'Switch to Light Mode';
+    themeBtn.title = isLight ? t('theme.to_dark') : t('theme.to_light');
   }
 
   $('ram-pill-text').textContent = state.sleeping_tabs_count > 0
-    ? `${state.sleeping_tabs_count} Sleeping • ~${state.estimated_ram_saved_mb}MB saved`
-    : `RAM Saver (${state.active_webviews_count || 0} active)`;
+    ? t('ram.sleeping_status', { count: state.sleeping_tabs_count, mb: state.estimated_ram_saved_mb })
+    : t('ram.active_status', { count: state.active_webviews_count || 0 });
 }
 
 function renderBookmarksBar() {
@@ -288,17 +285,13 @@ function renderBookmarksBar() {
   }
 }
 
-// ---- INTERNAL PAGES ----
-
 function renderNewTabPage() {
   const tab = activeTab();
   const isIncognito = Boolean(tab && tab.is_incognito);
 
   $('newtab-page').classList.toggle('incognito-ntp', isIncognito);
   $('ntp-heading').textContent = isIncognito ? 'ViBrowse Incognito' : 'ViBrowse';
-  $('ntp-sub').textContent = isIncognito
-    ? 'Private browsing — Cookies & history are not saved'
-    : 'Lightweight Rust Browser • Full Chrome Compatibility';
+  $('ntp-sub').textContent = isIncognito ? t('ntp.incognito_sub') : t('ntp.default_sub');
 
   $('stat-active').textContent = state.active_webviews_count || 0;
   $('stat-sleeping').textContent = state.sleeping_tabs_count || 0;
@@ -338,7 +331,7 @@ function renderInternalPages() {
   $('newtab-page').classList.toggle('hidden', !isNtp);
 
   if (isAbout) {
-    $('about-theme-val').textContent = state.settings.theme === 'light' ? 'Light Mode' : 'Dark Mode';
+    $('about-theme-val').textContent = state.settings.theme === 'light' ? t('about.theme_light') : t('about.theme_dark');
     $('about-blocked-val').textContent = state.adblock_blocked_count || 0;
     $('about-ram-val').textContent = `${state.estimated_ram_saved_mb || 0} MB`;
   }
@@ -411,24 +404,24 @@ function renderDownloadsDashboard() {
 
   const badges = $('dm-engine-badges');
   badges.innerHTML = `
-    <span class="dm-engine-pill ok">${iconSvg('zap', 'ui-icon-xs')}<span>IDM 16-Conn: Siap</span></span>
-    <span class="dm-engine-pill ok">${iconSvg('magnet', 'ui-icon-xs')}<span>BitTorrent Native: Siap</span></span>
+    <span class="dm-engine-pill ok">${iconSvg('zap', 'ui-icon-xs')}<span>${escapeHtml(t('dm.idm_ready'))}</span></span>
+    <span class="dm-engine-pill ok">${iconSvg('magnet', 'ui-icon-xs')}<span>${escapeHtml(t('dm.torrent_ready'))}</span></span>
     ${dmEngineStatus.ytdlp_installed
-      ? `<span class="dm-engine-pill ok">${iconSvg('video', 'ui-icon-xs')}<span>yt-dlp (1000+ Situs): Siap</span></span>`
-      : `<button id="btn-install-ytdlp" class="dm-engine-pill warn">${iconSvg('download', 'ui-icon-xs')}<span>Install yt-dlp (1-Klik)</span></button>`}
+      ? `<span class="dm-engine-pill ok">${iconSvg('video', 'ui-icon-xs')}<span>${escapeHtml(t('dm.ytdlp_ready'))}</span></span>`
+      : `<button id="btn-install-ytdlp" class="dm-engine-pill warn">${iconSvg('download', 'ui-icon-xs')}<span>${escapeHtml(t('dm.ytdlp_install'))}</span></button>`}
   `;
 
   const installBtn = $('btn-install-ytdlp');
   if (installBtn) {
     installBtn.onclick = async () => {
-      installBtn.textContent = 'Mengunduh yt-dlp...';
+      installBtn.textContent = t('dm.ytdlp_downloading');
       installBtn.disabled = true;
       try {
         await invoke('cmd_dm_install_ytdlp');
         dmEngineStatus = await invoke('cmd_dm_engine_status');
         renderDownloadsDashboard();
       } catch (err) {
-        installBtn.textContent = 'Gagal, Coba Lagi';
+        installBtn.textContent = t('dm.ytdlp_retry');
         installBtn.disabled = false;
         alert(String(err));
       }
@@ -444,7 +437,7 @@ function renderDownloadsDashboard() {
   });
 
   if (filtered.length === 0) {
-    listEl.innerHTML = '<p class="muted">Belum ada tugas unduhan pada kategori ini. Tempel URL file, link YouTube/TikTok, atau Magnet link di atas!</p>';
+    listEl.innerHTML = `<p class="muted">${escapeHtml(t('dm.empty_filtered'))}</p>`;
     return;
   }
 
@@ -466,12 +459,21 @@ function renderDownloadsDashboard() {
           <span class="dm-tag">${escapeHtml(task.quality)}</span>
         </div>
         <div class="dm-task-actions">
+<<<<<<< HEAD
           ${task.status === 'downloading' ? `<button class="icon-btn" data-a="pause" title="Pause">${iconSvg('pause')}</button>` : ''}
           ${['paused', 'failed', 'canceled'].includes(task.status) ? `<button class="icon-btn" data-a="resume" title="Lanjutkan / Resume">${iconSvg('play')}</button>` : ''}
           ${['downloading', 'paused', 'queued'].includes(task.status) ? `<button class="icon-btn" data-a="cancel" title="Cancel">${iconSvg('close')}</button>` : ''}
           ${task.status === 'completed' ? `<button class="icon-btn" data-a="open" title="Buka File">${iconSvg('file')}</button>` : ''}
           <button class="icon-btn" data-a="folder" title="Buka Folder">${iconSvg('folder')}</button>
           <button class="icon-btn" data-a="remove" title="Hapus Unduhan">${iconSvg('trash')}</button>
+=======
+          ${task.status === 'downloading' ? `<button class="icon-btn" data-a="pause" title="${escapeHtml(t('dm.pause'))}">${iconSvg('pause')}</button>` : ''}
+          ${task.status === 'paused' ? `<button class="icon-btn" data-a="resume" title="${escapeHtml(t('dm.resume'))}">${iconSvg('play')}</button>` : ''}
+          ${['downloading', 'paused', 'queued'].includes(task.status) ? `<button class="icon-btn" data-a="cancel" title="${escapeHtml(t('dialog.cancel'))}">${iconSvg('close')}</button>` : ''}
+          ${task.status === 'completed' ? `<button class="icon-btn" data-a="open" title="${escapeHtml(t('dm.open_file'))}">${iconSvg('file')}</button>` : ''}
+          <button class="icon-btn" data-a="folder" title="${escapeHtml(t('dm.open_folder'))}">${iconSvg('folder')}</button>
+          <button class="icon-btn" data-a="remove" title="${escapeHtml(t('dm.remove'))}">${iconSvg('trash')}</button>
+>>>>>>> 9e09f5b (feat(i18n): add zero-dependency multi-language support with SQLite WAL)
         </div>
       </div>
       <div class="dm-progress-track">
@@ -499,22 +501,20 @@ function renderDownloadsDashboard() {
   }
 }
 
-// ---- SIDE PANELS ----
-
 async function renderBookmarksPanel(body) {
   bookmarksCache = await invoke('cmd_list_bookmarks');
   const detected = await invoke('cmd_detect_browser_bookmarks').catch(() => []);
 
   body.innerHTML = `
     <div class="setting-group">
-      <strong>Import &amp; Export Bookmarks</strong>
+      <strong>${escapeHtml(t('bookmarks.import_export_title'))}</strong>
       ${detected.length > 0 ? `
-        <div class="muted">Terdeteksi browser di perangkat ini:</div>
+        <div class="muted">${escapeHtml(t('bookmarks.detected_browsers'))}</div>
         <div id="bm-auto-import" class="panel-stack"></div>
-      ` : '<div class="muted">Import dari file HTML (Chrome/Edge/Firefox/Opera) atau backup bookmark Anda.</div>'}
+      ` : `<div class="muted">${escapeHtml(t('bookmarks.import_html_hint'))}</div>`}
       <div class="panel-row">
-        <button id="btn-bm-import-html" class="btn btn-primary" style="flex:1;">Import HTML</button>
-        <button id="btn-bm-export-html" class="btn">Export HTML</button>
+        <button id="btn-bm-import-html" class="btn btn-primary" style="flex:1;">${escapeHtml(t('bookmarks.import'))}</button>
+        <button id="btn-bm-export-html" class="btn">${escapeHtml(t('bookmarks.export'))}</button>
         <input id="inp-bm-html" type="file" accept=".html,.htm" style="display:none;" />
       </div>
     </div>
@@ -526,19 +526,19 @@ async function renderBookmarksPanel(body) {
     for (const b of detected) {
       const btn = document.createElement('button');
       btn.className = 'btn';
-      btn.textContent = `Import dari ${b.name} (${b.count} bookmark)`;
+      btn.textContent = t('bookmarks.import_from', { name: b.name, count: b.count });
       btn.onclick = async () => {
         btn.disabled = true;
-        btn.textContent = `Mengimpor dari ${b.name}...`;
+        btn.textContent = t('bookmarks.importing_from', { name: b.name });
         try {
           const added = await invoke('cmd_import_browser_bookmarks', { browserId: b.id });
           await refreshBookmarks();
-          alert(`Berhasil mengimpor ${added} bookmark baru dari ${b.name}!`);
+          alert(t('bookmarks.import_success', { count: added, source: b.name }));
           renderSidePanel();
         } catch (err) {
           alert(String(err));
           btn.disabled = false;
-          btn.textContent = `Import dari ${b.name} (${b.count} bookmark)`;
+          btn.textContent = t('bookmarks.import_from', { name: b.name, count: b.count });
         }
       };
       autoWrap.appendChild(btn);
@@ -553,7 +553,7 @@ async function renderBookmarksPanel(body) {
       const html = await file.text();
       const added = await invoke('cmd_import_bookmarks_html', { html });
       await refreshBookmarks();
-      alert(`Berhasil mengimpor ${added} bookmark baru dari ${file.name}!`);
+      alert(t('bookmarks.import_success', { count: added, source: file.name }));
       renderSidePanel();
     } catch (err) {
       alert(String(err));
@@ -576,7 +576,7 @@ async function renderBookmarksPanel(body) {
 
   const listWrap = $('bm-list-wrap');
   if (bookmarksCache.length === 0) {
-    listWrap.innerHTML = '<p class="muted">No bookmarks yet. Click the star in the address bar to save a page.</p>';
+    listWrap.innerHTML = `<p class="muted">${escapeHtml(t('bookmarks.empty_hint'))}</p>`;
     return;
   }
 
@@ -588,7 +588,7 @@ async function renderBookmarksPanel(body) {
         <div class="panel-item-title">${escapeHtml(bm.title)}</div>
         <div class="panel-item-sub">${escapeHtml(bm.url)}</div>
       </div>
-      <button class="icon-btn" title="Remove">${iconSvg('trash')}</button>
+      <button class="icon-btn" title="${escapeHtml(t('bookmarks.remove'))}">${iconSvg('trash')}</button>
     `;
     el.querySelector('.panel-item-main').onclick = () => navigateActive(bm.url);
     el.querySelector('button').onclick = async () => {
@@ -603,8 +603,8 @@ async function renderBookmarksPanel(body) {
 async function renderHistoryPanel(body) {
   body.innerHTML = `
     <div class="panel-row">
-      <input id="hist-search" class="panel-search" placeholder="Search history..." />
-      <button id="btn-clear-hist" class="btn btn-danger">Clear</button>
+      <input id="hist-search" class="panel-search" placeholder="${escapeHtml(t('history.search_placeholder'))}" />
+      <button id="btn-clear-hist" class="btn btn-danger">${escapeHtml(t('history.clear'))}</button>
     </div>
     <div id="hist-list" class="panel-stack"></div>
   `;
@@ -612,7 +612,7 @@ async function renderHistoryPanel(body) {
   const loadHist = async (query = '') => {
     const entries = await invoke('cmd_list_history', { query });
     const listEl = $('hist-list');
-    listEl.innerHTML = entries.length === 0 ? '<p class="muted">No history entries.</p>' : '';
+    listEl.innerHTML = entries.length === 0 ? `<p class="muted">${escapeHtml(t('history.empty'))}</p>` : '';
 
     for (const entry of entries) {
       const el = document.createElement('div');
@@ -622,7 +622,7 @@ async function renderHistoryPanel(body) {
           <div class="panel-item-title">${escapeHtml(entry.title)}</div>
           <div class="panel-item-sub">${escapeHtml(entry.url)} • ${entry.visit_count}x</div>
         </div>
-        <button class="icon-btn" title="Delete">${iconSvg('close')}</button>
+        <button class="icon-btn" title="${escapeHtml(t('dm.remove'))}">${iconSvg('close')}</button>
       `;
       el.querySelector('.panel-item-main').onclick = () => navigateActive(entry.url);
       el.querySelector('button').onclick = async () => {
@@ -645,12 +645,12 @@ async function renderDownloadsPanel(body) {
 
   body.innerHTML = `
     <div class="panel-row">
-      <button id="btn-open-dm-full" class="btn btn-primary btn-with-icon" style="flex:1;">${iconSvg('zap')}<span>Buka Dashboard IDM / Torrent</span></button>
-      <button id="btn-clear-dl" class="btn btn-danger">Clear</button>
+      <button id="btn-open-dm-full" class="btn btn-primary btn-with-icon" style="flex:1;">${iconSvg('zap')}<span>${escapeHtml(t('dm.open_dashboard'))}</span></button>
+      <button id="btn-clear-dl" class="btn btn-danger">${escapeHtml(t('dm.clear_completed'))}</button>
     </div>
     ${mediaList.length > 0 ? `
       <div class="setting-group">
-        <strong class="btn-with-icon">${iconSvg('video')}<span>Video / Media Terdeteksi (${mediaList.length})</span></strong>
+        <strong class="btn-with-icon">${iconSvg('video')}<span>${escapeHtml(t('dm.detected_media', { count: mediaList.length }))}</span></strong>
         <div id="sniffer-list" class="panel-stack"></div>
       </div>` : ''}
     <div id="dl-list" class="panel-stack"></div>
@@ -674,14 +674,14 @@ async function renderDownloadsPanel(body) {
           <div class="panel-item-sub">${escapeHtml(media.kind.toUpperCase())} • ${escapeHtml(media.url)}</div>
         </div>
         ${isStream ? `
-          <select class="setting-select" style="font-size:11px;padding:4px 6px;" title="Pilih kualitas">
-            <option value="best">Best</option>
+          <select class="setting-select" style="font-size:11px;padding:4px 6px;" title="${escapeHtml(t('dm.select_quality'))}">
+            <option value="best">${escapeHtml(t('dm.video.quality_best'))}</option>
             <option value="1080p">1080p</option>
             <option value="720p">720p</option>
             <option value="480p">480p</option>
-            <option value="audio">Audio MP3</option>
+            <option value="audio">${escapeHtml(t('dm.video.audio_mp3'))}</option>
           </select>` : ''}
-        <button class="btn btn-primary btn-with-icon" title="Download">${iconSvg('download', 'ui-icon-xs')}</button>
+        <button class="btn btn-primary btn-with-icon" title="${escapeHtml(t('dm.start'))}">${iconSvg('download', 'ui-icon-xs')}</button>
       `;
       el.querySelector('button').onclick = async () => {
         try {
@@ -702,7 +702,7 @@ async function renderDownloadsPanel(body) {
 
   const listEl = $('dl-list');
   if (dmTasks.length === 0) {
-    listEl.innerHTML = '<p class="muted">Belum ada unduhan. Klik tombol di atas untuk membuka Dashboard IDM / YouTube / Torrent.</p>';
+    listEl.innerHTML = `<p class="muted">${escapeHtml(t('dm.panel_empty'))}</p>`;
     return;
   }
 
@@ -717,12 +717,16 @@ async function renderDownloadsPanel(body) {
         <div class="panel-item-title">${escapeHtml(task.filename)}</div>
         <div class="panel-item-sub">${task.status.toUpperCase()} • ${pct}% • ${fmtBytes(task.speed_bps)}/s</div>
       </div>
+<<<<<<< HEAD
       <div style="display:flex;gap:2px;flex-shrink:0;">
         ${task.status === 'downloading' ? `<button class="icon-btn" data-act="pause" title="Pause">${iconSvg('pause')}</button>` : ''}
         ${['paused', 'failed', 'canceled'].includes(task.status) ? `<button class="icon-btn" data-act="resume" title="Lanjutkan / Resume">${iconSvg('play')}</button>` : ''}
         <button class="icon-btn" data-act="folder" title="Buka Folder">${iconSvg('folder')}</button>
         <button class="icon-btn" data-act="remove" title="Hapus Unduhan">${iconSvg('trash')}</button>
       </div>
+=======
+      <button class="icon-btn" data-act="folder" title="${escapeHtml(t('dm.open_folder'))}">${iconSvg('folder')}</button>
+>>>>>>> 9e09f5b (feat(i18n): add zero-dependency multi-language support with SQLite WAL)
     `;
     const pBtn = el.querySelector('[data-act="pause"]');
     if (pBtn) pBtn.onclick = () => invoke('cmd_dm_pause', { id: task.id }).catch((e) => alert(String(e)));
@@ -745,52 +749,52 @@ async function renderAdblockPanel(body) {
   body.innerHTML = `
     <div class="setting-group">
       <div class="setting-row">
-        <div><strong>Ad &amp; Tracker Blocker</strong><div class="muted">Blokir script iklan, iframe, tracker &amp; banner</div></div>
+        <div><strong>${escapeHtml(t('adblock.title'))}</strong><div class="muted">${escapeHtml(t('adblock.desc'))}</div></div>
         <input id="chk-adblock" type="checkbox" ${state.settings.adblock_enabled ? 'checked' : ''} />
       </div>
       <div class="setting-row">
-        <div><strong>Smart Popup Blocker</strong><div class="muted">Blokir iklan tab baru / pop-under lintas domain</div></div>
+        <div><strong>${escapeHtml(t('adblock.popup_title'))}</strong><div class="muted">${escapeHtml(t('adblock.popup_desc'))}</div></div>
         <input id="chk-popup" type="checkbox" ${state.settings.popup_blocker_enabled !== false ? 'checked' : ''} />
       </div>
     </div>
     <div class="setting-group">
       <div class="stat-value accent-purple">${state.adblock_blocked_count || 0}</div>
-      <div class="muted">Iklan, tracker &amp; popup diblokir sesi ini</div>
+      <div class="muted">${escapeHtml(t('adblock.blocked_session'))}</div>
     </div>
     <div class="setting-group">
       <strong>Engine: ${escapeHtml((state.adblock_status && state.adblock_status.engine) || 'Brave adblock-rust')}</strong>
       <div id="adblock-sync-meta" class="muted">${(() => {
         const st = state.adblock_status;
         if (!st) return 'EasyList + EasyPrivacy + ABPindo';
-        if (st.is_updating) return 'Menyinkronkan EasyList, EasyPrivacy & ABPindo...';
-        const rulesTxt = (st.rules_count || 0).toLocaleString('id-ID');
+        if (st.is_updating) return t('adblock.sync_progress');
+        const rulesTxt = (st.rules_count || 0).toLocaleString();
         const updatedTxt = st.last_updated_unix
-          ? new Date(st.last_updated_unix * 1000).toLocaleString('id-ID', { dateStyle: 'short', timeStyle: 'short' })
-          : 'Built-in (menunggu sync)';
-        return `${st.lists_count || 1} filter list • ${rulesTxt} aturan • Update: ${updatedTxt}`;
+          ? new Date(st.last_updated_unix * 1000).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' })
+          : t('adblock.sync_builtin');
+        return t('adblock.sync_meta', { lists: st.lists_count || 1, rules: rulesTxt, updated: updatedTxt });
       })()}</div>
       ${state.adblock_status && state.adblock_status.last_error ? `<div class="muted" style="color:#f87171;">${escapeHtml(state.adblock_status.last_error)}</div>` : ''}
-      <button id="btn-adblock-sync" class="btn btn-primary" ${(state.adblock_status && state.adblock_status.is_updating) ? 'disabled' : ''}>${(state.adblock_status && state.adblock_status.is_updating) ? 'Menyinkronkan...' : 'Sync Filter List (EasyList + ABPindo)'}</button>
+      <button id="btn-adblock-sync" class="btn btn-primary" ${(state.adblock_status && state.adblock_status.is_updating) ? 'disabled' : ''}>${(state.adblock_status && state.adblock_status.is_updating) ? escapeHtml(t('adblock.syncing')) : escapeHtml(t('adblock.sync_filters'))}</button>
     </div>
     ${blockedPopup ? `
     <div class="setting-group">
-      <strong class="btn-with-icon">${iconSvg('ban')}<span>Popup Terakhir Diblokir</span></strong>
+      <strong class="btn-with-icon">${iconSvg('ban')}<span>${escapeHtml(t('adblock.last_popup'))}</span></strong>
       <div class="panel-item-sub">${escapeHtml(blockedPopup)}</div>
       <div class="panel-row">
-        <button id="btn-open-popup-once" class="btn">Buka Sekali</button>
-        <button id="btn-allow-popup-open" class="btn btn-primary">Kecualikan &amp; Buka</button>
+        <button id="btn-open-popup-once" class="btn">${escapeHtml(t('adblock.open_once'))}</button>
+        <button id="btn-allow-popup-open" class="btn btn-primary">${escapeHtml(t('adblock.allow_and_open'))}</button>
       </div>
     </div>` : ''}
     ${host ? `
     <div class="setting-group">
-      <strong>Pengecualian untuk ${escapeHtml(host)}</strong>
+      <strong>${escapeHtml(t('adblock.exceptions_for', { host }))}</strong>
       <div class="setting-row">
-        <div class="muted">${isAllow ? 'Ad-Blocker dijeda di situs ini' : 'Ad-Blocker aktif di situs ini'}</div>
-        <button id="btn-site-allow" class="btn">${isAllow ? 'Aktifkan' : 'Kecualikan'}</button>
+        <div class="muted">${escapeHtml(isAllow ? t('adblock.disabled') : t('adblock.enabled'))}</div>
+        <button id="btn-site-allow" class="btn">${escapeHtml(isAllow ? t('adblock.site_enable_btn') : t('adblock.site_allow_btn'))}</button>
       </div>
       <div class="setting-row">
-        <div class="muted">${isPopupAllow ? 'Popup diizinkan di situs ini' : 'Popup diblokir di situs ini'}</div>
-        <button id="btn-popup-site-allow" class="btn">${isPopupAllow ? 'Blokir Lagi' : 'Kecualikan'}</button>
+        <div class="muted">${escapeHtml(isPopupAllow ? t('adblock.disabled') : t('adblock.enabled'))}</div>
+        <button id="btn-popup-site-allow" class="btn">${escapeHtml(isPopupAllow ? t('adblock.popup_block_btn') : t('adblock.site_allow_btn'))}</button>
       </div>
     </div>` : ''}
   `;
@@ -801,9 +805,9 @@ async function renderAdblockPanel(body) {
   if (syncBtn) {
     syncBtn.onclick = async () => {
       syncBtn.disabled = true;
-      syncBtn.textContent = 'Menyinkronkan...';
+      syncBtn.textContent = t('adblock.syncing');
       const metaEl = $('adblock-sync-meta');
-      if (metaEl) metaEl.textContent = 'Mengunduh EasyList, EasyPrivacy, ABPindo & Peter Lowe...';
+      if (metaEl) metaEl.textContent = t('adblock.sync_downloading');
       try {
         await invoke('cmd_adblock_sync_filters');
       } catch (err) {
@@ -826,47 +830,51 @@ function renderSettingsPanel(body) {
   body.innerHTML = `
     <div class="setting-group">
       <div class="setting-row">
-        <label for="sel-theme"><strong>Appearance / Theme</strong></label>
+        <label for="settings-lang-select"><strong>${escapeHtml(t('settings.language'))}</strong></label>
+        <select id="settings-lang-select" class="setting-select"></select>
+      </div>
+      <div class="setting-row">
+        <label for="sel-theme"><strong>${escapeHtml(t('settings.theme'))}</strong></label>
         <select id="sel-theme" class="setting-select">
-          <option value="dark">Dark Mode</option>
-          <option value="light">Light Mode</option>
+          <option value="dark">${escapeHtml(t('settings.theme_dark'))}</option>
+          <option value="light">${escapeHtml(t('settings.theme_light'))}</option>
         </select>
       </div>
       <div class="setting-row">
-        <label for="sel-search"><strong>Search Engine</strong></label>
+        <label for="sel-search"><strong>${escapeHtml(t('settings.search_engine'))}</strong></label>
         <select id="sel-search" class="setting-select">
-          <option value="https://www.google.com/search?q=">Google</option>
-          <option value="https://duckduckgo.com/?q=">DuckDuckGo</option>
-          <option value="https://www.bing.com/search?q=">Bing</option>
-          <option value="https://search.brave.com/search?q=">Brave Search</option>
+          <option value="https://google.com">Google</option>
+          <option value="https://duckduckgo.com">DuckDuckGo</option>
+          <option value="https://bing.com">Bing</option>
+          <option value="https://brave.com">Brave Search</option>
         </select>
       </div>
       <div class="setting-row">
-        <label for="sel-sleep"><strong>Auto Tab Sleeping</strong></label>
+        <label for="sel-sleep"><strong>${escapeHtml(t('settings.tab_sleep_timeout'))}</strong></label>
         <select id="sel-sleep" class="setting-select">
-          <option value="1">1 minute</option>
-          <option value="5">5 minutes</option>
-          <option value="15">15 minutes</option>
-          <option value="30">30 minutes</option>
-          <option value="0">Disabled</option>
+          <option value="1">${escapeHtml(t('settings.minutes', { count: 1 }))}</option>
+          <option value="5">${escapeHtml(t('settings.minutes', { count: 5 }))}</option>
+          <option value="15">${escapeHtml(t('settings.minutes', { count: 15 }))}</option>
+          <option value="30">${escapeHtml(t('settings.minutes', { count: 30 }))}</option>
+          <option value="0">${escapeHtml(t('settings.disabled'))}</option>
         </select>
       </div>
       <div class="setting-row">
-        <label for="chk-bmbar"><strong>Show Bookmarks Bar</strong></label>
+        <label for="chk-bmbar"><strong>${escapeHtml(t('settings.show_bookmarks_bar'))}</strong></label>
         <input id="chk-bmbar" type="checkbox" ${state.settings.show_bookmarks_bar ? 'checked' : ''} />
       </div>
       <div class="setting-row">
-        <label for="chk-defcheck"><strong>Check Default Browser on Startup</strong></label>
+        <label for="chk-defcheck"><strong>${escapeHtml(t('settings.check_default_startup'))}</strong></label>
         <input id="chk-defcheck" type="checkbox" ${state.settings.check_default_browser !== false ? 'checked' : ''} />
       </div>
     </div>
     <div class="setting-group">
-      <strong>Custom DNS (DNS-over-HTTPS / DoH)</strong>
-      <div class="muted">DNS terenkripsi native WebView2 (Windows). Perubahan DNS aktif setelah ViBrowse di-restart.</div>
+      <strong>${escapeHtml(t('settings.network'))}</strong>
+      <div class="muted">${escapeHtml(t('settings.doh_desc'))}</div>
       <div class="setting-row">
-        <label for="sel-dns"><strong>Provider DNS</strong></label>
+        <label for="sel-dns"><strong>${escapeHtml(t('settings.doh_provider'))}</strong></label>
         <select id="sel-dns" class="setting-select">
-          <option value="system">System Default (OS)</option>
+          <option value="system">${escapeHtml(t('settings.doh_system'))}</option>
           <option value="cloudflare">Cloudflare (1.1.1.1)</option>
           <option value="google">Google Public DNS (8.8.8.8)</option>
           <option value="adguard">AdGuard DNS (AdBlock)</option>
@@ -874,58 +882,68 @@ function renderSettingsPanel(body) {
           <option value="custom">Custom DoH URL</option>
         </select>
       </div>
-      <input id="inp-custom-dns" class="panel-search ${(state.settings.dns_mode || 'system') === 'custom' ? '' : 'hidden'}" placeholder="https://dns.nextdns.io/xxxxxx" value="${escapeHtml(state.settings.custom_dns_url || '')}" />
-      <button id="btn-dns-save-restart" class="btn btn-primary">Simpan &amp; Restart ViBrowse</button>
+      <input id="inp-custom-dns" class="panel-search ${(state.settings.dns_mode || 'system') === 'custom' ? '' : 'hidden'}" placeholder="https://nextdns.io" value="${escapeHtml(state.settings.custom_dns_url || '')}" />
+      <button id="btn-dns-save-restart" class="btn btn-primary">${escapeHtml(t('settings.save_restart'))}</button>
     </div>
     <div class="setting-group">
       <strong>Default Browser</strong>
-      <div class="muted">${state.is_default_browser ? 'ViBrowse sudah menjadi browser default Anda.' : 'ViBrowse belum menjadi browser default.'}</div>
+      <div class="muted">${escapeHtml(state.is_default_browser ? t('settings.default_yes') : t('settings.default_no'))}</div>
       <div class="panel-row">
-        ${state.is_default_browser ? '' : '<button id="btn-settings-set-default" class="btn btn-primary" style="flex:1;">Jadikan Default</button>'}
-        <button id="btn-settings-recheck-default" class="btn">Cek Ulang</button>
+        ${state.is_default_browser ? '' : `<button id="btn-settings-set-default" class="btn btn-primary" style="flex:1;">${escapeHtml(t('banner.set_default'))}</button>`}
+        <button id="btn-settings-recheck-default" class="btn">${escapeHtml(t('settings.recheck'))}</button>
       </div>
     </div>
     <div class="setting-group">
-      <strong>Pembaruan (Auto Update)</strong>
+      <strong>${escapeHtml(t('settings.check_update'))}</strong>
       <div id="settings-update-status" class="muted">${
         state.update_downloading
-          ? `Mengunduh pembaruan... ${state.update_progress || 0}%`
+          ? escapeHtml(t('update.downloading', { version: '', progress: state.update_progress || 0 }))
           : state.available_update
             ? state.available_update.has_update
+<<<<<<< HEAD
               ? `Versi baru ${escapeHtml(state.available_update.latest_version)} tersedia!`
               : `ViBrowse ${escapeHtml(state.available_update.current_version)} sudah versi terbaru.`
             : 'Versi terpasang: V1.2.12'
+=======
+              ? escapeHtml(t('update.available', { latest: state.available_update.latest_version, current: state.available_update.current_version }))
+              : escapeHtml(t('settings.up_to_date', { version: state.available_update.current_version }))
+            : 'ViBrowse V1.2.12'
+>>>>>>> 9e09f5b (feat(i18n): add zero-dependency multi-language support with SQLite WAL)
       }</div>
       <div class="panel-row">
-        <button id="btn-settings-check-update" class="btn" style="flex:1;">Cek Update</button>
-        ${state.available_update && state.available_update.has_update ? '<button id="btn-settings-install-update" class="btn btn-primary">Update Sekarang</button>' : ''}
+        <button id="btn-settings-check-update" class="btn" style="flex:1;">${escapeHtml(t('settings.check_update'))}</button>
+        ${state.available_update && state.available_update.has_update ? `<button id="btn-settings-install-update" class="btn btn-primary">${escapeHtml(t('update.now'))}</button>` : ''}
       </div>
     </div>
     <div class="setting-group">
-      <strong>Actions &amp; Privacy</strong>
-      <button id="btn-clear-browsing-data" class="btn btn-danger btn-with-icon">${iconSvg('trash')}<span>Clear Cache &amp; Cookies (Logout Semua Akun)</span></button>
-      <button id="btn-sleep-all" class="btn btn-primary btn-with-icon">${iconSvg('sleep')}<span>Sleep All Inactive Tabs Now</span></button>
-      <button id="btn-open-about" class="btn btn-with-icon">${iconSvg('info')}<span>About ViBrowse</span></button>
+      <strong>${escapeHtml(t('settings.actions_privacy'))}</strong>
+      <button id="btn-clear-browsing-data" class="btn btn-danger btn-with-icon">${iconSvg('trash')}<span>${escapeHtml(t('profiles.clear_btn'))}</span></button>
+      <button id="btn-sleep-all" class="btn btn-primary btn-with-icon">${iconSvg('sleep')}<span>${escapeHtml(t('settings.sleep_all_now'))}</span></button>
+      <button id="btn-open-about" class="btn btn-with-icon">${iconSvg('info')}<span>${escapeHtml(t('settings.about'))}</span></button>
     </div>
     <div class="setting-group">
-      <strong>Chrome Keyboard Shortcuts</strong>
+      <strong>${escapeHtml(t('settings.shortcuts'))}</strong>
       <div class="shortcut-grid">
-        <span>New Tab</span><span class="kbd">Ctrl+T</span>
-        <span>New Incognito Tab</span><span class="kbd">Ctrl+Shift+N</span>
-        <span>Close Tab</span><span class="kbd">Ctrl+W</span>
+        <span>${escapeHtml(t('tab.new'))}</span><span class="kbd">Ctrl+T</span>
+        <span>${escapeHtml(t('window.incognito'))}</span><span class="kbd">Ctrl+Shift+N</span>
+        <span>${escapeHtml(t('tab.close'))}</span><span class="kbd">Ctrl+W</span>
         <span>Reopen Closed Tab</span><span class="kbd">Ctrl+Shift+T</span>
         <span>Focus Address Bar</span><span class="kbd">Ctrl+L</span>
-        <span>Reload</span><span class="kbd">Ctrl+R / F5</span>
-        <span>Bookmark Page</span><span class="kbd">Ctrl+D</span>
-        <span>History</span><span class="kbd">Ctrl+H</span>
-        <span>Downloads</span><span class="kbd">Ctrl+J</span>
-        <span>Toggle Bookmarks Bar</span><span class="kbd">Ctrl+Shift+B</span>
-        <span>DevTools</span><span class="kbd">F12</span>
-        <span>Fullscreen</span><span class="kbd">F11</span>
+        <span>${escapeHtml(t('nav.reload'))}</span><span class="kbd">Ctrl+R / F5</span>
+        <span>${escapeHtml(t('bookmarks.add'))}</span><span class="kbd">Ctrl+D</span>
+        <span>${escapeHtml(t('history.title'))}</span><span class="kbd">Ctrl+H</span>
+        <span>${escapeHtml(t('dm.title'))}</span><span class="kbd">Ctrl+J</span>
+        <span>${escapeHtml(t('settings.show_bookmarks_bar'))}</span><span class="kbd">Ctrl+Shift+B</span>
+        <span>${escapeHtml(t('window.devtools'))}</span><span class="kbd">F12</span>
+        <span>${escapeHtml(t('window.fullscreen'))}</span><span class="kbd">F11</span>
         <span>Zoom In / Out / Reset</span><span class="kbd">Ctrl + / - / 0</span>
       </div>
     </div>
   `;
+
+  if (window.i18n) {
+    window.i18n.populateDropdown('settings-lang-select');
+  }
 
   $('sel-theme').value = state.settings.theme || 'dark';
   $('sel-search').value = state.settings.search_engine;
@@ -954,7 +972,7 @@ function renderSettingsPanel(body) {
     const mode = $('sel-dns').value;
     const customUrl = $('inp-custom-dns').value.trim();
     if (mode === 'custom' && !customUrl.startsWith('https://')) {
-      alert('Custom DoH URL harus diawali dengan https:// (contoh: https://dns.nextdns.io/xxxxxx)');
+      alert(t('settings.doh_invalid'));
       return;
     }
     await save();
@@ -967,15 +985,15 @@ function renderSettingsPanel(body) {
   $('btn-settings-recheck-default').onclick = () => invoke('cmd_recheck_default_browser');
   $('btn-settings-check-update').onclick = async () => {
     const stEl = $('settings-update-status');
-    stEl.textContent = 'Mengecek pembaruan di GitHub...';
+    stEl.textContent = t('update.checking');
     try {
       const info = await invoke('cmd_check_update');
       stEl.textContent = info.has_update
-        ? `Versi baru ${info.latest_version} tersedia!`
-        : `ViBrowse ${info.current_version} sudah versi terbaru.`;
+        ? t('update.available', { latest: info.latest_version, current: info.current_version })
+        : t('settings.up_to_date', { version: info.current_version });
       renderSidePanel();
     } catch (err) {
-      stEl.textContent = `Gagal cek update: ${String(err)}`;
+      stEl.textContent = t('update.error', { err: String(err) });
     }
   };
   const instUpdBtn = $('btn-settings-install-update');
@@ -985,7 +1003,7 @@ function renderSettingsPanel(body) {
   $('btn-clear-browsing-data').onclick = async () => {
     try {
       await invoke('cmd_clear_browsing_data');
-      alert('Cache, cookies, dan sesi login (termasuk Google) pada profil aktif berhasil dibersihkan.');
+      alert(t('profiles.clear_alert'));
     } catch (err) {
       alert(String(err));
     }
@@ -1003,22 +1021,22 @@ function renderProfilesPanel(body) {
 
   body.innerHTML = `
     <div class="setting-group">
-      <strong>Profil Browser Terisolasi</strong>
-      <div class="muted">Setiap profil menyimpan sesi login (Google, dll.), cookies, dan cache secara terpisah.</div>
+      <strong>${escapeHtml(t('profiles.isolated_title'))}</strong>
+      <div class="muted">${escapeHtml(t('profiles.isolated_desc'))}</div>
       <div id="profiles-list" class="panel-stack"></div>
     </div>
     <div class="setting-group">
-      <strong>Buat Profil Baru</strong>
+      <strong>${escapeHtml(t('profiles.create'))}</strong>
       <div class="panel-row">
-        <input id="new-profile-name" class="panel-search" placeholder="Nama profil (mis. Kerja, Pribadi)..." />
-        <input id="new-profile-color" type="color" value="#10b981" title="Warna profil" style="width:36px;height:34px;border:none;background:transparent;cursor:pointer;" />
+        <input id="new-profile-name" class="panel-search" placeholder="${escapeHtml(t('profiles.name_input_placeholder'))}" />
+        <input id="new-profile-color" type="color" value="#10b981" title="${escapeHtml(t('profiles.color_title'))}" style="width:36px;height:34px;border:none;background:transparent;cursor:pointer;" />
       </div>
-      <button id="btn-create-profile" class="btn btn-primary">Tambah Profil</button>
+      <button id="btn-create-profile" class="btn btn-primary">${escapeHtml(t('profiles.add_btn'))}</button>
     </div>
     <div class="setting-group">
-      <strong>Bersihkan Data Profil Aktif</strong>
-      <div class="muted">Hapus cache, cookies, dan paksa logout semua akun (Google, YouTube, dll.) di profil ini.</div>
-      <button id="btn-profile-clear-cache" class="btn btn-danger">Clear Cache &amp; Cookies (Logout Semua)</button>
+      <strong>${escapeHtml(t('profiles.clear_section_title'))}</strong>
+      <div class="muted">${escapeHtml(t('profiles.clear_section_desc'))}</div>
+      <button id="btn-profile-clear-cache" class="btn btn-danger">${escapeHtml(t('profiles.clear_btn'))}</button>
     </div>
   `;
 
@@ -1031,13 +1049,13 @@ function renderProfilesPanel(body) {
       <div class="panel-item-main" style="display:flex;align-items:center;gap:8px;">
         <span class="profile-dot" style="background:${escapeHtml(prof.color || '#3b82f6')};width:11px;height:11px;"></span>
         <div>
-          <div class="panel-item-title">${escapeHtml(prof.name)} ${isActive ? '<span class="badge">Aktif</span>' : ''}</div>
-          <div class="panel-item-sub">${prof.id === 'default' ? 'Profil utama' : 'Folder terisolasi: profiles/' + escapeHtml(prof.id)}</div>
+          <div class="panel-item-title">${escapeHtml(prof.name)} ${isActive ? `<span class="badge">${escapeHtml(t('profiles.active_badge'))}</span>` : ''}</div>
+          <div class="panel-item-sub">${prof.id === 'default' ? escapeHtml(t('profiles.main_sub')) : escapeHtml(t('profiles.isolated_sub', { id: prof.id }))}</div>
         </div>
       </div>
       <div style="display:flex;gap:4px;">
-        ${isActive ? '' : '<button class="btn btn-primary btn-switch-prof">Pakai</button>'}
-        ${prof.id === 'default' ? '' : `<button class="icon-btn btn-del-prof" title="Hapus profil">${iconSvg('close')}</button>`}
+        ${isActive ? '' : `<button class="btn btn-primary btn-switch-prof">${escapeHtml(t('profiles.use_btn'))}</button>`}
+        ${prof.id === 'default' ? '' : `<button class="icon-btn btn-del-prof" title="${escapeHtml(t('profiles.delete'))}">${iconSvg('close')}</button>`}
       </div>
     `;
     const swBtn = el.querySelector('.btn-switch-prof');
@@ -1047,7 +1065,7 @@ function renderProfilesPanel(body) {
     const delBtn = el.querySelector('.btn-del-prof');
     if (delBtn) {
       delBtn.onclick = () => {
-        if (confirm(`Hapus profil "${prof.name}" beserta seluruh data login & cache-nya?`)) {
+        if (confirm(t('profiles.delete_confirm', { name: prof.name }))) {
           invoke('cmd_delete_profile', { profileId: prof.id }).catch((e) => alert(String(e)));
         }
       };
@@ -1070,7 +1088,7 @@ function renderProfilesPanel(body) {
   $('btn-profile-clear-cache').onclick = async () => {
     try {
       await invoke('cmd_clear_browsing_data');
-      alert('Cache, cookies, dan sesi login Google/situs di profil aktif berhasil dibersihkan.');
+      alert(t('profiles.clear_alert'));
     } catch (err) {
       alert(String(err));
     }
@@ -1078,12 +1096,12 @@ function renderProfilesPanel(body) {
 }
 
 const PANEL_RENDERERS = {
-  bookmarks: { icon: 'bookmark', title: 'Bookmarks', render: renderBookmarksPanel },
-  history: { icon: 'history', title: 'History', render: renderHistoryPanel },
-  downloads: { icon: 'download', title: 'Downloads & Media', render: renderDownloadsPanel },
-  adblock: { icon: 'shield', title: 'Ad & Popup Blocker', render: renderAdblockPanel },
-  profiles: { icon: 'incognito', title: 'Profiles & Privacy', render: renderProfilesPanel },
-  settings: { icon: 'settings', title: 'Settings', render: renderSettingsPanel },
+  bookmarks: { icon: 'bookmark', titleKey: 'bookmarks.title', render: renderBookmarksPanel },
+  history: { icon: 'history', titleKey: 'history.title', render: renderHistoryPanel },
+  downloads: { icon: 'download', titleKey: 'dm.title', render: renderDownloadsPanel },
+  adblock: { icon: 'shield', titleKey: 'adblock.title', render: renderAdblockPanel },
+  profiles: { icon: 'incognito', titleKey: 'profiles.title', render: renderProfilesPanel },
+  settings: { icon: 'settings', titleKey: 'settings.title', render: renderSettingsPanel },
 };
 
 async function renderSidePanel() {
@@ -1094,7 +1112,7 @@ async function renderSidePanel() {
     return;
   }
   panelEl.classList.remove('hidden');
-  $('panel-title').innerHTML = `${iconSvg(config.icon, 'ui-icon')}<span>${config.title}</span>`;
+  $('panel-title').innerHTML = `${iconSvg(config.icon, 'ui-icon')}<span>${escapeHtml(t(config.titleKey))}</span>`;
   await config.render($('panel-body'));
 }
 
@@ -1118,8 +1136,6 @@ function renderAll() {
   renderSidePanel();
 }
 
-// ---- EVENT WIRING ----
-
 $('btn-new-tab').onclick = () => invoke('cmd_new_tab', { url: null, incognito: false });
 $('btn-new-incognito').onclick = () => invoke('cmd_new_tab', { url: null, incognito: true });
 $('ram-pill').onclick = () => invoke('cmd_sleep_inactive_tabs');
@@ -1139,7 +1155,11 @@ $('btn-update-install').onclick = () => invoke('cmd_install_update').catch((err)
 $('btn-update-release').onclick = () => {
   const url = state.available_update && state.available_update.release_url
     ? state.available_update.release_url
+<<<<<<< HEAD
     : 'https://github.com/vibrainstudioofficial/ViBrowse/releases/latest';
+=======
+    : 'https://github.com';
+>>>>>>> 9e09f5b (feat(i18n): add zero-dependency multi-language support with SQLite WAL)
   invoke('cmd_new_tab', { url, incognito: false });
 };
 $('btn-update-close').onclick = () => invoke('cmd_dismiss_update_banner');
@@ -1258,7 +1278,6 @@ $('ntp-search-form').onsubmit = (e) => {
   }
 };
 
-// ---- CHROME KEYBOARD SHORTCUTS ----
 const SHORTCUTS = [
   [(e, c, k) => c && !e.shiftKey && k === 't', () => invoke('cmd_new_tab', { url: null, incognito: false })],
   [(e, c, k) => c && !e.shiftKey && k === 'n', () => invoke('cmd_new_window')],
@@ -1312,6 +1331,7 @@ window.addEventListener('keydown', (e) => {
 let myWindowId = null;
 
 async function init() {
+<<<<<<< HEAD
   state = await invoke('get_state');
   myWindowId = state.window_id || null;
 
@@ -1322,6 +1342,12 @@ async function init() {
     state = ev.payload;
     renderAll();
   });
+=======
+  if (window.i18n) {
+    await window.i18n.init();
+  }
+  await listen('browser-state', (ev) => { state = ev.payload; renderAll(); });
+>>>>>>> 9e09f5b (feat(i18n): add zero-dependency multi-language support with SQLite WAL)
   await listen('dm-updated', (ev) => {
     dmTasks = ev.payload;
     if (!IS_PANEL_VIEW) renderDownloadsDashboard();

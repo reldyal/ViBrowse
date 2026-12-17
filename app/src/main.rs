@@ -1,5 +1,6 @@
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
 
+mod i18n;
 mod adblock;
 mod commands;
 mod default_browser;
@@ -88,7 +89,12 @@ fn main() {
     let mut single_guard_slot = Some(single_guard);
 
     tauri::Builder::default()
+<<<<<<< HEAD
         .setup(move |app| {
+=======
+        .setup(|app| {
+            i18n::init_i18n_db(app.handle());
+>>>>>>> 9e09f5b (feat(i18n): add zero-dependency multi-language support with SQLite WAL)
             let data_dir = app
                 .path()
                 .app_data_dir()
@@ -201,6 +207,10 @@ fn main() {
             commands::cmd_create_profile,
             commands::cmd_switch_profile,
             commands::cmd_delete_profile,
+            i18n::get_current_language,
+            i18n::get_available_languages,
+            i18n::get_translations,
+            i18n::set_language,
         ])
         .run(tauri::generate_context!())
         .expect("error while running ViBrowse");
